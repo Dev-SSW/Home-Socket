@@ -8,6 +8,8 @@ build/
 .env*
 *.pem
 *.key
+.gradle-user/
+.oci/
 
 ### Performance Test Results ###
 tests/results*/

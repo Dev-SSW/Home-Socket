@@ -4,6 +4,10 @@ server:
 
 # 스프링 설정 관련
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   # 404 URL_NOT_FOUND 예외 처리를 위한 설정
   mvc:
     throw-exception-if-no-handler-found: true
@@ -110,3 +114,11 @@ logging.level:
   org.hibernate.SQL: debug                       # sql 로그
   org.springframework.security: debug     # 인증/인가 요청
   org.springframework.web: debug           # web 요청
+oci:
+  storage:
+    region: ${OCI_REGION:}
+    namespace: ${OCI_NAMESPACE:}
+    bucket: ${OCI_BUCKET:}
+    auth-mode: ${OCI_AUTH_MODE:config}
+    config-file: ${OCI_CONFIG_FILE:~/.oci/config}
+    profile: ${OCI_CONFIG_PROFILE:DEFAULT}

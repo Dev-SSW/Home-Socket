@@ -2,6 +2,10 @@ server:
   port: 8081
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   mvc:
     throw-exception-if-no-handler-found: true
   web:
@@ -99,3 +103,12 @@ logging:
     org.hibernate.SQL: warn
     org.springframework.security: warn
     org.springframework.web: warn
+
+oci:
+  storage:
+    region: ${OCI_REGION:}
+    namespace: ${OCI_NAMESPACE:}
+    bucket: ${OCI_BUCKET:}
+    auth-mode: ${OCI_AUTH_MODE:instance}
+    config-file: ${OCI_CONFIG_FILE:~/.oci/config}
+    profile: ${OCI_CONFIG_PROFILE:DEFAULT}
