@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <rect width="600" height="600" rx="24" fill="#e7ecdf"/>
+  <g fill="none" stroke="#71866b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M300 310v-90m0 53c-63 0-85-37-85-75 58 0 85 32 85 75zm0-23c0-54 31-83 79-83 0 50-30 83-79 83z"/>
+    <path d="M235 312h130l-20 95h-90zM225 312h150"/>
+  </g>
+  <text x="300" y="465" text-anchor="middle" fill="#586e55" font-family="sans-serif" font-size="20">이미지 준비 중</text>
+</svg>

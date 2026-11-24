@@ -1,3 +1,6 @@
+import { request, storage, apiBase, clearTokens, refreshTokens } from "./api.js";
+import { getProductImage, installImageFallback } from "./product-images.js";
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -20,7 +23,12 @@ const state = {
 };
 
 const viewMeta = {
-  store: { label: "Shop", title: "상품 탐색" },
+  home: {label:"HOME SOCKET",title:"스토어"},
+  addresses: {label:"MY PAGE",title:"배송지 관리"},
+  coupons: {label:"MY PAGE",title:"내 쿠폰"},
+  reviews: {label:"MY PAGE",title:"내 리뷰 · 계정 설정"},
+  "order-detail": {label:"ORDERS",title:"주문 상세"},
+  store: { label: "Shop", title: "전체 상품" },
   auth: { label: "Account", title: "로그인 / 회원가입" },
   detail: { label: "Product", title: "상품 상세" },
   cart: { label: "Cart", title: "장바구니" },
@@ -31,34 +39,6 @@ const viewMeta = {
   realtime: { label: "Notice", title: "실시간 알림" },
 };
 
-const apiBase = localStorage.getItem("apiBase") || "";
-
-const storage = {
-  get token() {
-    return localStorage.getItem("accessToken") || "";
-  },
-  set token(value) {
-    value ? localStorage.setItem("accessToken", value) : localStorage.removeItem("accessToken");
-  },
-  get refreshToken() {
-    return localStorage.getItem("refreshToken") || "";
-  },
-  set refreshToken(value) {
-    value ? localStorage.setItem("refreshToken", value) : localStorage.removeItem("refreshToken");
-  },
-  get username() {
-    return localStorage.getItem("username") || "";
-  },
-  set username(value) {
-    value ? localStorage.setItem("username", value) : localStorage.removeItem("username");
-  },
-  get role() {
-    return localStorage.getItem("role") || "";
-  },
-  set role(value) {
-    value ? localStorage.setItem("role", value) : localStorage.removeItem("role");
-  },
-};
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -102,15 +82,15 @@ function setNetworkStatus(status = "ready") {
   badgeEl.classList.remove("busy", "error");
   if (status === "busy") {
     badgeEl.classList.add("busy");
-    badgeEl.textContent = "Loading";
+    badgeEl.textContent = "불러오는 중";
     return;
   }
   if (status === "error") {
     badgeEl.classList.add("error");
-    badgeEl.textContent = "Error";
+    badgeEl.textContent = "오류";
     return;
   }
-  badgeEl.textContent = "Ready";
+  badgeEl.textContent = "준비됨";
 }
 
 function updateClock() {
@@ -130,7 +110,8 @@ function updateViewHeader(view) {
 }
 
 function badge(value) {
-  const text = escapeHtml(value || "-");
+  const labels = {ROLE_USER:"일반 회원",ROLE_ADMIN:"관리자",PAYMENT_PENDING:"결제 대기",PAYMENT_FAILED:"결제 실패",PAID:"결제 완료",READY:"배송 준비",SHIPPING:"배송 중",COMPLETE:"배송 완료",CANCELLED:"취소됨",APPROVED:"승인 완료",FAILED:"실패",AVAILABLE:"사용 가능",USED:"사용 완료",EXPIRED:"기간 만료"};
+  const text = escapeHtml(labels[value] || value || "미제공");
   const red = ["CANCELLED", "PAYMENT_FAILED", "FAILED", "EXPIRED"].includes(value);
   const orange = ["PAYMENT_PENDING", "READY", "SHIPPING"].includes(value);
   const green = ["PAID", "COMPLETE", "APPROVED", "AVAILABLE"].includes(value);
@@ -147,53 +128,12 @@ function toast(message, isError = false) {
 }
 
 async function api(path, options = {}) {
-  state.activeRequests += 1;
-  setNetworkStatus("busy");
-  const headers = {
-    Accept: "application/json",
-    ...(options.headers || {}),
-  };
-
-  const init = {
-    method: options.method || "GET",
-    headers,
-  };
-
-  if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    init.body = JSON.stringify(options.body);
-  }
-
-  if (storage.token && options.auth !== false) {
-    headers.Authorization = `Bearer ${storage.token}`;
-  }
-
-  try {
-    const requestPath = path.startsWith("http") ? path : `${apiBase}${path}`;
-    const response = await fetch(requestPath, init);
-    const payload = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(payload?.message || `HTTP ${response.status}`);
-    }
-
-    if (payload && payload.success === false) {
-      throw new Error(payload.message || payload.error || "요청에 실패했습니다.");
-    }
-
-    return payload && Object.prototype.hasOwnProperty.call(payload, "data") ? payload.data : payload;
-  } catch (error) {
-    setNetworkStatus("error");
-    throw error;
-  } finally {
-    state.activeRequests = Math.max(0, state.activeRequests - 1);
-    if (state.activeRequests === 0) {
-      setTimeout(() => {
-        if (state.activeRequests === 0 && !$("#networkBadge")?.classList.contains("error")) {
-          setNetworkStatus("ready");
-        }
-      }, 500);
-    }
+  state.activeRequests += 1; setNetworkStatus("busy");
+  try { return await request(path, options); }
+  catch (error) { setNetworkStatus("error"); throw error; }
+  finally {
+    state.activeRequests -= 1;
+    if (!state.activeRequests && !$("#networkBadge").classList.contains("error")) setNetworkStatus();
   }
 }
 
@@ -206,9 +146,7 @@ function requireLogin() {
   return true;
 }
 
-function isAdmin() {
-  return storage.role === "ROLE_ADMIN";
-}
+function isAdmin() { return state.profile?.role === "ROLE_ADMIN"; }
 
 function requireAdmin() {
   if (!requireLogin()) return false;
@@ -221,20 +159,31 @@ function requireAdmin() {
 }
 
 function clearAuth() {
-  storage.token = "";
-  storage.refreshToken = "";
-  storage.username = "";
-  storage.role = "";
+  clearTokens();
+  state.profile = null; state.cart = null; state.orders = []; state.currentItem = null;
+  state.checkoutCartItemIds = null; state.selectedCartIds = new Set(); state.orderPage = null;
+  state.pendingOrder = null; state.reviewEditing = null; state.notifications = [];
+  if (state.wsClient) state.wsClient.deactivate();
+  state.wsClient = null;
+  for (const id of ["orderForm","profileUpdateForm","passwordForm","addressForm","couponPublishForm","adminCategoryForm","adminItemForm","adminCouponForm","deliveryForm"]) {
+    resetEditor(document.getElementById(id));
+  }
+  for (const id of ["profileBox","orderList","orderDetail","recentOrders","dashboardCoupons","cartList","addressList","userCouponList","userReviewList","adminUserList","adminCouponList","notificationList"]) {
+    const target = document.getElementById(id); if (target) target.replaceChildren();
+  }
+  $("#paymentResult").textContent = ""; $("#wsLog").textContent = "";
+  $("#wsForm").reset();
+  setWsStatus("연결 안 됨");
 }
 
 function updateAuthUi() {
-  const signed = Boolean(storage.token);
+  const signed = Boolean(storage.token && state.profile);
   const admin = signed && isAdmin();
   const badgeEl = $("#authBadge");
   const logoutBtn = $("#logoutBtn");
   const loginLink = $(".primary-link");
 
-  badgeEl.textContent = signed ? `${storage.username || "사용자"}${admin ? " · ADMIN" : ""}` : "로그인 필요";
+  badgeEl.textContent = signed ? `${state.profile?.name || storage.username || "사용자"}${admin ? " · 관리자" : ""}` : "";
   badgeEl.classList.toggle("signed", signed);
   logoutBtn.classList.toggle("hidden", !signed);
   loginLink.textContent = signed ? "계정" : "로그인";
@@ -250,53 +199,45 @@ function setActiveNav(view) {
 
 function showView(view) {
   state.currentView = view;
-  $$(".view").forEach((node) => node.classList.add("hidden"));
-  const target = $(`#view-${view}`);
-  if (target) target.classList.remove("hidden");
-  setActiveNav(view);
-  updateViewHeader(view);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  $$(".view").forEach(node => node.classList.toggle("hidden", node.id !== `view-${view}`));
+  setActiveNav(view); updateViewHeader(view);
+  document.title = `${viewMeta[view]?.title || "Home Socket"} · Home Socket`;
+  window.scrollTo({top:0, behavior:"instant"});
 }
 
 async function route() {
-  const hash = location.hash.replace("#", "") || "store";
-  const [view, id] = hash.split("/");
-
-  if (view === "detail") {
-    showView("detail");
-    if (id) await safeRun(() => loadItemDetail(id));
-    return;
-  }
-
-  const protectedViews = new Set(["cart", "checkout", "orders", "account", "realtime"]);
-  if (protectedViews.has(view) && !requireLogin()) return;
-  if (view === "admin" && storage.token && !storage.role) {
-    await loadCurrentUser({ silent: true });
-  }
+  const [requested, id] = (location.hash.slice(1) || "home").split("/");
+  const view = Object.hasOwn(viewMeta, requested) ? requested : "home";
+  const protectedViews = new Set(["cart","checkout","orders","order-detail","account","addresses","coupons","reviews","realtime"]);
+  if ((protectedViews.has(view) || view === "admin") && !requireLogin()) return;
   if (view === "admin" && !requireAdmin()) return;
-
-  const knownViews = ["store", "auth", "cart", "checkout", "orders", "account", "admin", "realtime"];
-  showView(knownViews.includes(view) ? view : "store");
-
-  if (view === "store" || !view) {
-    if (!state.itemPage) await safeRun(loadItems);
+  showView(view);
+  if (view === "home") await loadFeatured();
+  if (view === "store") await Promise.all([safeRun(loadItems),safeRun(loadCategories)]);
+  if (view === "detail") {
+    if (!/^\d+$/.test(id || "")) { $("#detailContainer").innerHTML = emptyState("상품을 선택해 주세요.", "#store", "전체 상품 보기"); return; }
+    await loadItemDetail(id);
   }
-  if (view === "cart") await safeRun(loadCart);
-  if (view === "checkout") await safeRun(loadOrderPage);
-  if (view === "orders") await safeRun(loadOrders);
-  if (view === "account") {
-    await safeRun(loadProfile);
-    await safeRun(loadAddresses);
+  if (view === "cart") await loadCart();
+  if (view === "checkout") await loadOrderPage();
+  if (view === "orders") await loadOrders();
+  if (view === "order-detail") await loadOrderDetail(id);
+  if (view === "account") await loadDashboard();
+  if (view === "addresses") await loadAddresses();
+  if (view === "coupons") await loadUserCoupons();
+  if (view === "reviews") await Promise.all([safeRun(loadProfile),safeRun(loadUserReviews)]);
+  if (view === "admin") {
+    const tab = ["catalog","coupon","delivery"].includes(id) ? id : "catalog";
+    switchAdminTab(tab);
+    if (tab === "catalog") await Promise.all([safeRun(loadCategories),safeRun(() => loadAdminItems(0))]);
+    if (tab === "coupon") await loadAdminCoupons(0);
+    if (tab === "delivery") await loadUsers(0);
   }
 }
 
 async function safeRun(fn) {
-  try {
-    await fn();
-  } catch (error) {
-    console.error(error);
-    toast(error.message || "요청 처리 중 오류가 발생했습니다.", true);
-  }
+  try { return await fn(); }
+  catch (error) { toast(error.message || "요청 처리 중 오류가 발생했습니다.", true); return null; }
 }
 
 function productInitial(name) {
@@ -304,52 +245,9 @@ function productInitial(name) {
 }
 
 function renderItems(page) {
-  state.itemPage = page;
-  state.items = page?.content || [];
-  $("#metricItemCount").textContent = page?.totalElements ?? state.items.length;
-
-  if (!state.items.length) {
-    $("#itemGrid").innerHTML = `<div class="empty-state">등록된 상품이 없습니다.</div>`;
-    $("#itemPager").innerHTML = "";
-    return;
-  }
-
-  $("#itemGrid").innerHTML = state.items
-    .map(
-      (item) => {
-        const inStock = Number(item.stock || 0) > 0;
-        return `
-        <article class="item-card">
-          <div class="product-visual">
-            <strong>${productInitial(item.name)}</strong>
-            <span>${inStock ? `Stock ${escapeHtml(item.stock)}` : "Sold out"}</span>
-          </div>
-          <div>
-            <h3>${escapeHtml(item.name)}</h3>
-            <div class="meta-row">
-              <span>평점 ${Number(item.avgStar || 0).toFixed(1)}</span>
-              <span>${inStock ? badge("판매중") : badge("품절")}</span>
-            </div>
-            ${item.categoryName ? `<div class="subtle-text">${escapeHtml(item.categoryName)}</div>` : ""}
-          </div>
-          <div class="price">${money(item.itemPrice)}</div>
-          <div class="item-actions">
-            <a class="secondary-button" href="#detail/${item.id}">View</a>
-            <button class="primary-button" type="button" data-action="add-cart" data-id="${item.id}" ${inStock ? "" : "disabled"}>Add</button>
-          </div>
-          ${isAdmin() ? `<button class="ghost-button" type="button" data-action="fill-admin-item" data-id="${item.id}">Admin edit</button>` : ""}
-        </article>
-      `;
-      },
-    )
-    .join("");
-
-  const pageNumber = page?.page ?? 0;
-  $("#itemPager").innerHTML = `
-    <button class="ghost-button" type="button" data-action="page-items" data-page="${Math.max(0, pageNumber - 1)}" ${page?.first ? "disabled" : ""}>이전</button>
-    <button class="ghost-button" type="button" disabled>${pageNumber + 1} / ${Math.max(1, page?.totalPages || 1)}</button>
-    <button class="ghost-button" type="button" data-action="page-items" data-page="${pageNumber + 1}" ${page?.last ? "disabled" : ""}>다음</button>
-  `;
+  state.itemPage = page; state.items = page?.content || [];
+  $("#itemGrid").innerHTML = state.items.length ? state.items.map(productCard).join("") : emptyState("등록된 상품이 없습니다. 새로운 초록을 준비하고 있어요.");
+  $("#itemPager").innerHTML = pager(page, "page-items");
 }
 
 async function loadItems() {
@@ -372,37 +270,26 @@ async function loadItems() {
 async function loadAllItems() {
   $("#storeFilterForm [name='page']").value = "0";
   $("#storeFilterForm [name='categoryId']").value = "";
+  $("#categorySelection").textContent = "전체 상품";
   await loadItems();
 }
 
-function renderCategoryNode(category) {
-  const children = category.children || [];
-  return `
-    <div class="tree-node">
-      <button type="button" data-action="select-category" data-id="${category.id}">
-        ${escapeHtml(category.name)} <span class="badge">#${category.id}</span>
-      </button>
-      <div class="table-actions" style="margin-top: 8px;">
-        ${isAdmin() ? `<button class="small-button" type="button" data-action="fill-category-form" data-id="${category.id}">관리 편집</button>` : ""}
-        <button class="small-button primary" type="button" data-action="load-child-category" data-id="${category.id}">하위 조회</button>
-      </div>
-      ${
-        children.length
-          ? `<div class="tree-children">${children.map(renderCategoryNode).join("")}</div>`
-          : ""
-      }
-    </div>
-  `;
+function renderCategoryNode(category, admin = false) {
+  return `<div class="tree-node"><button type="button" data-action="${admin ? "fill-category-form" : "select-category"}" data-id="${category.id}">${escapeHtml(category.name)}</button>
+  ${admin ? `<small> ID ${category.id}</small><button class="small-button" type="button" data-action="fill-category-form" data-id="${category.id}">편집</button>` : ""}
+  ${(category.children || []).length ? `<div class="tree-children">${category.children.map(c => renderCategoryNode(c,admin)).join("")}</div>` : ""}</div>`;
 }
 
 async function loadCategories() {
-  renderLoading("#categoryTree", "카테고리를 불러오는 중입니다.");
-  const result = await api("/public/category/getRootCategory", { auth: false });
+  renderLoading("#categoryTree"); renderLoading("#adminCategoryTree");
+  const result = await api("/public/category/getRootCategory", {auth:false});
   state.categories = result?.categories || [];
-  $("#categoryTree").classList.remove("empty-state");
-  $("#categoryTree").innerHTML = state.categories.length
-    ? state.categories.map(renderCategoryNode).join("")
-    : `<div class="empty-state">카테고리가 없습니다.</div>`;
+  $("#categoryTree").innerHTML = state.categories.length ? state.categories.map(c => renderCategoryNode(c)).join("") : emptyState("등록된 카테고리가 없습니다.");
+  $("#adminCategoryTree").innerHTML = state.categories.length ? state.categories.map(c => renderCategoryNode(c,true)).join("") : emptyState("카테고리를 먼저 등록해 주세요.");
+  const select = $("#adminItemForm [name='categoryId']");
+  const previous = select.value;
+  select.innerHTML = '<option value="">카테고리 선택</option>' + flattenCategories(state.categories).map(c => `<option value="${c.id}">${escapeHtml(c.name)} (ID ${c.id})</option>`).join("");
+  select.value = previous;
 }
 
 async function loadChildCategory(parentId) {
@@ -418,15 +305,16 @@ async function loadChildCategory(parentId) {
 async function loadItemDetail(itemId) {
   $("#detailContainer").classList.remove("empty-state");
   renderLoading("#detailContainer", "상품 상세를 불러오는 중입니다.");
+  state.currentItem = null;
   const item = await api(`/public/item/getItem/${itemId}`, { auth: false });
+  if (location.hash !== `#detail/${itemId}`) return;
   state.currentItem = item;
 
   $("#detailContainer").classList.remove("empty-state");
   $("#detailContainer").innerHTML = `
     <div class="detail-hero">
       <div class="product-visual detail-visual">
-        <strong>${productInitial(item.name)}</strong>
-        <span>Item #${item.id}</span>
+        ${productImage(item.id, item.name, false)}
       </div>
       <div class="detail-copy">
         <p class="eyebrow">Product detail</p>
@@ -442,20 +330,20 @@ async function loadItemDetail(itemId) {
           <input id="detailQuantity" type="number" min="1" max="${Math.max(1, item.stock)}" value="1" />
           <button class="ghost-button" type="button" data-action="detail-qty-up">+</button>
         </div>
-        <button class="primary-button" type="button" data-action="add-cart" data-id="${item.id}" data-quantity-source="#detailQuantity">장바구니 담기</button>
+        <a class="secondary-button" href="#cart">장바구니 이동</a><button class="primary-button" type="button" data-action="add-cart" data-id="${item.id}" data-quantity-source="#detailQuantity" ${item.stock > 0 ? "" : "disabled"}>장바구니 담기</button>
         ${isAdmin() ? `<button class="secondary-button" type="button" data-action="fill-admin-item" data-id="${item.id}">관리자 편집</button>` : ""}
       </div>
     </div>
 
     <div class="review-grid">
-      <section>
-        <h3>리뷰 작성/수정</h3>
+      <section class="content-panel">
+        <h3>리뷰 작성/수정</h3><p class="subtle-text">로그인 후 리뷰를 작성할 수 있습니다.</p>
         <form id="reviewForm" class="form-grid">
           <input name="reviewId" type="hidden" />
           <label>제목 <input name="title" required /></label>
           <label>내용 <textarea name="comment"></textarea></label>
           <label>별점 <input name="star" type="number" min="0" max="5" step="0.5" value="5" required /></label>
-          <button class="primary-button full" type="submit">저장</button>
+          <button class="primary-button full" type="submit" ${storage.token ? "" : "disabled"}>저장</button>
         </form>
       </section>
       <section>
@@ -469,39 +357,28 @@ async function loadItemDetail(itemId) {
   `;
 
   if (storage.token) await safeRun(() => loadItemReviews(item.id));
-}
-
-async function loadItemReviews(itemId) {
-  if (!requireLogin()) return;
-  const reviews = await api(`/user/item/${itemId}/review/getItemReview/`);
-  renderReviews("#itemReviewList", reviews || []);
-}
-
-function renderReviews(targetSelector, reviews) {
-  const target = $(targetSelector);
-  target.classList.remove("empty-state");
-  if (!reviews.length) {
-    target.innerHTML = `<div class="empty-state">리뷰가 없습니다.</div>`;
-    return;
+  if (state.reviewEditing && String(state.reviewEditing.itemId) === String(item.id)) {
+    fillReviewForm(state.reviewEditing); state.reviewEditing = null;
   }
-  target.innerHTML = reviews
-    .map(
-      (review) => `
-        <article class="review-card">
-          <h4>${escapeHtml(review.title)}</h4>
-          <div class="meta-row">
-            <span>${escapeHtml(review.username || "")}</span>
-            <span>★ ${escapeHtml(review.star)} · ${escapeHtml(review.reviewDate || "")}</span>
-          </div>
-          <p>${escapeHtml(review.comment || "")}</p>
-          <div class="table-actions">
-            <button class="small-button primary" type="button" data-action="edit-review" data-review='${escapeHtml(JSON.stringify(review))}'>수정</button>
-            <button class="small-button danger" type="button" data-action="delete-review" data-id="${review.id}">삭제</button>
-          </div>
-        </article>
-      `,
-    )
-    .join("");
+}
+
+async function loadItemReviews(itemId, page = 0) {
+  if (!requireLogin()) return;
+  renderLoading("#itemReviewList");
+  const result = await api(`/user/item/${itemId}/review/getItemReview/?page=${page}&size=5`);
+  if (String(state.currentItem?.id) !== String(itemId)) return;
+  renderReviews("#itemReviewList", result, "page-item-reviews");
+}
+
+function renderReviews(selector, result, pageAction) {
+  const reviews = result?.content || [];
+  const target = $(selector); target.classList.remove("empty-state");
+  target.innerHTML = reviews.length ? reviews.map(review => {
+    const owned = state.profile && String(review.userId) === String(state.profile.id);
+    return `<article class="review-card"><h4>${escapeHtml(review.title)}</h4><div class="meta-row"><span>${escapeHtml(review.username)}</span><span>★ ${escapeHtml(review.star)} · ${escapeHtml(review.reviewDate)}</span></div>
+    <p>${escapeHtml(review.comment)}</p><div class="table-actions"><a class="small-button" href="#detail/${review.itemId}">${escapeHtml(review.itemName || "상품 보기")}</a>
+    ${owned ? `<button class="small-button primary" type="button" data-action="edit-review" data-review='${escapeHtml(JSON.stringify(review))}'>수정</button><button class="small-button danger" type="button" data-action="delete-review" data-id="${review.id}">삭제</button>` : ""}</div></article>`;
+  }).join("") + pager(result,pageAction) : emptyState("아직 작성된 리뷰가 없습니다.");
 }
 
 async function addToCart(button) {
@@ -509,6 +386,9 @@ async function addToCart(button) {
   const itemId = Number(button.dataset.id);
   const quantitySource = button.dataset.quantitySource;
   const quantity = quantitySource ? Number($(quantitySource)?.value || 1) : 1;
+  if (!Number.isInteger(quantity) || quantity < 1) throw new Error("수량은 1개 이상의 정수로 입력해 주세요.");
+  const item = await api(`/public/item/getItem/${itemId}`, {auth:false});
+  if (quantity > item.stock) throw new Error(`재고가 부족합니다. 현재 재고: ${item.stock}개`);
   await api("/user/cart/addItem", {
     method: "POST",
     body: { itemId, quantity },
@@ -519,63 +399,25 @@ async function addToCart(button) {
 
 async function loadCart() {
   if (!requireLogin()) return;
+  $("[data-action='go-checkout-selected']").disabled = true;
+  const previousIds = state.cart ? new Set((state.cart.cartItemList || []).map(item => item.id)) : null;
+  const selectedIds = new Set(state.selectedCartIds);
   renderLoading("#cartList", "장바구니를 불러오는 중입니다.");
   const cart = await api("/user/cart/getCart");
   state.cart = cart || { cartItemList: [], totalPrice: 0 };
-  state.selectedCartIds = new Set((state.cart.cartItemList || []).map((item) => item.id));
+  state.selectedCartIds = new Set((state.cart.cartItemList || [])
+    .filter(item => !previousIds || !previousIds.has(item.id) || selectedIds.has(item.id)).map(item => item.id));
+  await attachStock(state.cart.cartItemList || []);
   renderCart();
-  $("#metricCartCount").textContent = state.cart.cartItemList?.length || 0;
+
 }
 
 function renderCart() {
   const items = state.cart?.cartItemList || [];
-  $("#cartTotalPrice").textContent = money(state.cart?.totalPrice || 0);
-  $("#cartSelectedCount").textContent = `${state.selectedCartIds.size}개`;
-
-  if (!items.length) {
-    $("#cartList").innerHTML = `<div class="empty-state">장바구니가 비어 있습니다.</div>`;
-    return;
-  }
-
-  $("#cartList").innerHTML = `
-      <div class="inline-actions" style="margin: 0 0 12px;">
-        <button class="danger-button" type="button" data-action="delete-selected-cart">선택 삭제</button>
-        <button class="secondary-button" type="button" data-action="go-checkout-selected">선택 상품 주문하기</button>
-      </div>
-    <table>
-      <thead>
-        <tr>
-          <th>선택</th>
-          <th>상품</th>
-          <th>단가</th>
-          <th>수량</th>
-          <th>합계</th>
-          <th>작업</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${items
-          .map(
-            (item) => `
-              <tr>
-                <td><input class="row-check cart-check" type="checkbox" data-id="${item.id}" ${state.selectedCartIds.has(item.id) ? "checked" : ""} /></td>
-                <td>${escapeHtml(item.itemName)} <span class="badge">#${item.itemId}</span></td>
-                <td>${money(item.price)}</td>
-                <td><input class="cart-quantity" data-id="${item.id}" type="number" min="1" value="${item.quantity}" /></td>
-                <td>${money(item.totalPrice)}</td>
-                <td>
-                  <div class="table-actions">
-                    <button class="small-button primary" type="button" data-action="update-cart-item" data-id="${item.id}">수정</button>
-                    <button class="small-button danger" type="button" data-action="delete-cart-item" data-id="${item.id}">삭제</button>
-                  </div>
-                </td>
-              </tr>
-            `,
-          )
-          .join("")}
-      </tbody>
-    </table>
-  `;
+  $("#cartList").innerHTML = items.length ? items.map(item => `<article class="cart-row"><input class="cart-check" aria-label="${escapeHtml(item.itemName)} 선택" type="checkbox" data-id="${item.id}" ${state.selectedCartIds.has(item.id) ? "checked" : ""}>
+  <a class="line-product" href="#detail/${item.itemId}">${productImage(item.itemId,item.itemName)}<div><h3>${escapeHtml(item.itemName)}</h3><small>단가 ${money(item.price)}</small><div class="meta-row">${stockLabel(item)}</div></div></a>
+  <div class="row-total"><div class="quantity-control"><input class="cart-quantity" aria-label="${escapeHtml(item.itemName)} 수량" data-id="${item.id}" type="number" min="1" step="1" value="${item.quantity}"><button class="small-button" type="button" data-action="update-cart-item" data-id="${item.id}">변경</button></div><strong>${money(item.totalPrice)}</strong> <button class="small-button danger" type="button" data-action="delete-cart-item" data-id="${item.id}">삭제</button></div></article>`).join("") : emptyState("장바구니가 비어 있어요.","#store","상품 둘러보기");
+  updateCartSummary();
 }
 
 function syncCartSelection() {
@@ -584,12 +426,16 @@ function syncCartSelection() {
       .filter((input) => input.checked)
       .map((input) => Number(input.dataset.id)),
   );
-  $("#cartSelectedCount").textContent = `${state.selectedCartIds.size}개`;
+  updateCartSummary();
 }
 
 async function updateCartItem(button) {
   const cartItemId = Number(button.dataset.id);
   const quantity = Number($(`.cart-quantity[data-id="${cartItemId}"]`)?.value || 1);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new Error("수량은 1개 이상의 정수로 입력해 주세요.");
+  const cartItem = state.cart.cartItemList.find(item => item.id === cartItemId);
+  const product = await api(`/public/item/getItem/${cartItem.itemId}`, {auth:false});
+  if (quantity > product.stock) throw new Error(`재고가 부족합니다. 현재 재고: ${product.stock}개`);
   await api("/user/cart/updateItem", {
     method: "PUT",
     body: { cartItemId, quantity },
@@ -635,17 +481,26 @@ function goToCheckoutWithSelected() {
 
 async function loadOrderPage() {
   if (!requireLogin()) return;
+  const form = $("#orderForm");
+  form.elements.addressId.value = ""; form.elements.couponPublishId.value = ""; form.elements.cartItemIds.value = "";
+  form.querySelector("button[type='submit']").disabled = true;
+  state.checkoutSubtotal = 0; state.checkoutCouponDiscount = 0; updateCheckoutSummary(0);
+  if (!state.pendingOrder) $("#paymentResult").textContent = "";
   renderLoading("#checkoutAddressList", "배송지를 불러오는 중입니다.");
   renderLoading("#checkoutCouponList", "쿠폰을 불러오는 중입니다.");
   renderLoading("#checkoutCartItems", "주문 상품을 불러오는 중입니다.");
   const data = await api("/user/order/getOrderPage");
   state.orderPage = data;
+  await attachStock(data.cartItemResponses || []);
   renderOrderPage(data);
+  const button = $("#orderForm button[type='submit']");
+  button.disabled = Boolean(state.pendingOrder) || !form.elements.addressId.value || !form.elements.cartItemIds.value;
+  if (state.pendingOrder) $("#paymentResult").innerHTML = `이미 생성된 주문 #${state.pendingOrder.id}이 있습니다. 결제 결과를 확인해 주세요. <a href="#order-detail/${state.pendingOrder.id}">주문 확인</a>`;
 }
 
 function renderOrderPage(data) {
   const addresses = data?.addressResponses || [];
-  const coupons = data?.couponPublishResponses || [];
+  const coupons = (data?.couponPublishResponses || []).filter(coupon => coupon.status === "AVAILABLE");
   const allItems = data?.cartItemResponses || [];
   const requestedIds = state.checkoutCartItemIds?.length
     ? state.checkoutCartItemIds.map(Number)
@@ -698,7 +553,7 @@ function renderOrderPage(data) {
             (item) => `
               <tr>
                 <td>${item.id}</td>
-                <td>${escapeHtml(item.itemName)}</td>
+                <td><a class="line-product" href="#detail/${item.itemId}">${productImage(item.itemId,item.itemName)}<div>${escapeHtml(item.itemName)}<div class="meta-row">${stockLabel(item)}</div></div></a></td>
                 <td>${item.quantity}</td>
                 <td>${money(item.totalPrice)}</td>
               </tr>
@@ -709,7 +564,7 @@ function renderOrderPage(data) {
     `;
   }
 
-  if (defaultAddress) $("#orderForm [name='addressId']").value = defaultAddress.id;
+  $("#orderForm [name='addressId']").value = defaultAddress?.id || "";
   $("#orderForm [name='couponPublishId']").value = "";
   $("#orderForm [name='cartItemIds']").value = items.map((item) => item.id).join(",");
   state.checkoutSubtotal = items.reduce((sum, item) => sum + Number(item.totalPrice || 0), 0);
@@ -718,7 +573,7 @@ function renderOrderPage(data) {
 }
 
 function updateCheckoutSummary(selectedCount = parseIdList($("#orderForm [name='cartItemIds']")?.value).length) {
-  const discount = Math.min(state.checkoutSubtotal, state.checkoutCouponDiscount);
+  const discount = state.checkoutCouponDiscount;
   $("#checkoutSelectedCount").textContent = `${selectedCount}개`;
   $("#checkoutSubtotal").textContent = money(state.checkoutSubtotal);
   $("#checkoutDiscount").textContent = discount ? `-${money(discount)}` : money(0);
@@ -727,42 +582,38 @@ function updateCheckoutSummary(selectedCount = parseIdList($("#orderForm [name='
 
 async function submitCheckout(event) {
   event.preventDefault();
+  if (!requireLogin() || state.pendingOrder) return;
   const data = formData(event.target);
-  const cartItemIds = parseIdList(data.cartItemIds);
-  const addressId = asNumber(data.addressId);
-  if (!addressId) {
-    toast("배송지를 선택하세요.", true);
-    return;
+  const cartItemIds = parseIdList(data.cartItemIds); const addressId = asNumber(data.addressId);
+  if (!addressId) throw new Error("배송지를 먼저 등록하고 선택해 주세요.");
+  if (!cartItemIds.length) throw new Error("주문할 상품을 선택해 주세요.");
+  if (state.checkoutSubtotal - state.checkoutCouponDiscount < 0) throw new Error("할인 금액이 상품 금액보다 큽니다. 다른 쿠폰을 선택해 주세요.");
+  const items = (state.orderPage?.cartItemResponses || []).filter(item => cartItemIds.includes(item.id));
+  await attachStock(items);
+  if (items.some(item => item.productMissing || (item.currentStock !== undefined && item.quantity > item.currentStock))) throw new Error("품절 또는 재고가 부족한 상품이 있습니다. 장바구니를 확인해 주세요.");
+  $("#paymentResult").textContent = "주문을 생성하고 있습니다.";
+  let order;
+  try {
+    order = await api("/user/order/createCartOrder", {method:"POST",body:{addressId,couponPublishId:asNumber(data.couponPublishId),cartItemIds}});
+  } catch (error) {
+    $("#paymentResult").innerHTML = `주문 결과를 확인할 수 없습니다. ${escapeHtml(error.message)} <a href="#orders">주문 내역 확인</a>`;
+    throw error;
   }
-  if (!cartItemIds.length) {
-    toast("주문할 상품이 없습니다.", true);
-    return;
+  state.pendingOrder = order;
+  state.checkoutCartItemIds = null; state.itemPage = null;
+  $("#checkoutTotalPrice").textContent = money(order.totalPrice);
+  $("#paymentResult").textContent = `주문 #${order.id} · 서버 확정 금액 ${money(order.totalPrice)} · Mock 결제 처리 중`;
+  try {
+    const payment = await api("/user/payments/confirm", {method:"POST",body:{orderId:order.id,amount:order.totalPrice,mockResult:data.mockResult || "SUCCESS"}});
+    const approved = payment.paymentStatus === "APPROVED" && payment.orderStatus === "PAID";
+    $("#paymentResult").innerHTML = `${approved ? "Mock 결제가 완료되었습니다." : "Mock 결제가 승인되지 않았습니다."} 주문 #${payment.orderId} · 최종 금액 ${money(payment.amount)} · ${badge(payment.orderStatus)} ${badge(payment.paymentStatus)} <a href="#order-detail/${order.id}">주문 상세 확인</a>`;
+    if (["PAID","PAYMENT_FAILED"].includes(payment.orderStatus)) $("#paymentResult").innerHTML += '<button class="secondary-button full" type="button" data-action="new-checkout">새 주문 준비</button>';
+    toast(approved ? "Mock 결제가 완료되었습니다." : "Mock 결제 결과를 확인해 주세요.", !approved);
+  } catch (error) {
+    $("#paymentResult").innerHTML = `주문 #${order.id}이 생성되었으나 결제 결과를 확인할 수 없습니다. ${escapeHtml(error.message)} <a href="#order-detail/${order.id}">주문 상태 확인</a>`;
+    toast("주문이 생성되었습니다. 주문 상세에서 결제 상태를 확인해 주세요.",true);
   }
-
-  const order = await api("/user/order/createCartOrder", {
-    method: "POST",
-    body: {
-      addressId,
-      couponPublishId: asNumber(data.couponPublishId),
-      cartItemIds,
-    },
-  });
-
-  const payment = await api("/user/payments/confirm", {
-    method: "POST",
-    body: {
-      orderId: order.id,
-      amount: order.totalPrice,
-      mockResult: data.mockResult || "SUCCESS",
-    },
-  });
-
-  state.checkoutCartItemIds = null;
-  await safeRun(loadCart);
-  await safeRun(loadOrders);
-  await safeRun(() => loadOrderDetail(order.id));
-  location.hash = "#orders";
-  toast(`주문 처리 결과: ${payment.orderStatus} / ${payment.paymentStatus}`);
+  $("#orderForm button[type='submit']").disabled = true;
 }
 
 function parseIdList(value) {
@@ -772,113 +623,90 @@ function parseIdList(value) {
     .filter((number) => Number.isFinite(number) && number > 0);
 }
 
-async function loadOrders() {
+async function loadOrders(page = 0) {
   if (!requireLogin()) return;
-  renderLoading("#orderList", "주문 내역을 불러오는 중입니다.");
-  const orders = await api("/user/order/getOrderList");
-  state.orders = orders || [];
-  $("#metricOrderCount").textContent = state.orders.length;
-  renderOrders();
+  renderLoading("#orderList");
+  state.orders = await api("/user/order/getOrderList") || [];
+  state.orders.sort((a,b) => String(b.orderDate).localeCompare(String(a.orderDate)) || b.id-a.id);
+  state.ordersPage = Number(page) || 0; renderOrders();
 }
 
 function renderOrders() {
-  if (!state.orders.length) {
-    $("#orderList").innerHTML = `<div class="empty-state">주문 내역이 없습니다.</div>`;
-    return;
-  }
-  $("#orderList").innerHTML = `
-    <table>
-      <thead><tr><th>ID</th><th>일자</th><th>금액</th><th>주문</th><th>배송</th><th>작업</th></tr></thead>
-      <tbody>
-        ${state.orders
-          .map(
-            (order) => `
-              <tr>
-                <td>${order.id}</td>
-                <td>${escapeHtml(order.orderDate || "")}</td>
-                <td>${money(order.totalPrice)}</td>
-                <td>${badge(order.orderStatus || "-")}</td>
-                <td>${badge(order.deliveryStatus || "-")}</td>
-                <td>
-                  <div class="table-actions">
-                    <button class="small-button primary" type="button" data-action="load-order-detail" data-id="${order.id}">상세</button>
-                    <button class="small-button danger" type="button" data-action="cancel-order" data-id="${order.id}">취소</button>
-                  </div>
-                </td>
-              </tr>
-            `,
-          )
-          .join("")}
-      </tbody>
-    </table>
-  `;
+  const page = clientPage(state.orders,state.ordersPage || 0,8);
+  $("#orderList").innerHTML = page.content.length ? page.content.map(orderCard).join("") : emptyState("아직 주문 내역이 없습니다.","#store","상품 둘러보기");
+  $("#orderPager").innerHTML = pager(page,"page-orders");
 }
 
 async function loadOrderDetail(id) {
-  const detail = await api(`/user/order/${id}/getOrderDetail`);
-  $("#orderDetailForm [name='orderId']").value = detail.id;
+  if (!requireLogin()) return;
+  renderLoading("#orderDetail");
+  // 서버의 소유자 검사를 대체하지 않습니다. 화면에서는 내 목록에 있는 주문만 요청합니다.
+  const ownedOrders = await api("/user/order/getOrderList") || [];
+  if (!ownedOrders.some(order => String(order.id) === String(id))) throw new Error("내 주문 목록에서 주문을 선택해 주세요.");
+  const detail = await api(`/user/order/${encodeURIComponent(id)}/getOrderDetail`);
+  state.orderDetail = detail;
+  if (state.pendingOrder && String(state.pendingOrder.id) === String(id) && detail.orderStatus !== "PAYMENT_PENDING") state.pendingOrder = null;
   renderOrderDetail(detail);
 }
 
 function renderOrderDetail(detail) {
-  const delivery = detail.deliveryResponse;
+  const delivery = detail.deliveryResponse; const address = delivery?.addressResponse;
   const items = detail.orderItemResponses || [];
-  $("#orderDetail").classList.remove("empty-state");
+  const subtotal = items.reduce((sum,item) => sum+Number(item.totalPrice),0);
   $("#orderDetail").innerHTML = `
-    <div class="info-grid">
-      <div><span>주문 ID</span><strong>${detail.id}</strong></div>
-      <div><span>상태</span><strong>${badge(detail.orderStatus)}</strong></div>
-      <div><span>총액</span><strong>${money(detail.totalPrice)}</strong></div>
-      <div><span>배송 ID</span><strong>${delivery?.id || "-"}</strong></div>
-    </div>
-    <h3>상품</h3>
-    ${items
-      .map((item) => `<p>${escapeHtml(item.itemName)} · ${item.quantity}개 · ${money(item.totalPrice)}</p>`)
-      .join("")}
-    <h3>배송지</h3>
-    <p>${escapeHtml(delivery?.addressResponse?.street || "")} ${escapeHtml(delivery?.addressResponse?.detailStreet || "")}</p>
-  `;
+    <p class="subtle-text">주문 #${detail.id} · ${escapeHtml(detail.orderDate)}</p>
+    <div class="layout-two">
+      <section>${items.map(item => `
+        <article class="list-card order-item">
+          <a class="line-product" href="#detail/${item.itemId}">
+            ${productImage(item.itemId,item.itemName)}
+            <div><h3>${escapeHtml(item.itemName)}</h3>
+              <small>상품 ID ${item.itemId} · 수량 ${item.quantity}개 · 단가 ${money(item.price)}</small>
+            </div>
+          </a><strong>${money(item.totalPrice)}</strong>
+        </article>`).join("")}
+      </section>
+      <aside class="side-panel">
+        <h2>배송 · 결제 정보</h2>
+        <div class="meta-row">${badge(detail.orderStatus)} ${badge(delivery?.status)}</div>
+        <p>배송 ID ${escapeHtml(delivery?.id)}<br>${escapeHtml(address?.street)} ${escapeHtml(address?.detailStreet)}<br>${escapeHtml(address?.zipcode)}</p>
+        <dl class="summary-list">
+          <div><dt>상품 합계</dt><dd>${money(subtotal)}</dd></div>
+          <div><dt>상품·주문 금액 차이</dt><dd>${money(subtotal-Number(detail.totalPrice))}</dd></div>
+          <div><dt>최종 주문 금액</dt><dd>${money(detail.totalPrice)}</dd></div>
+        </dl>
+        <p class="notice">표시된 차이는 응답의 상품 합계와 최종 금액을 비교한 값입니다. 사용 쿠폰 상세와 결제 이력은 서버에서 제공하지 않습니다.</p>
+        ${canCancel(detail) ? `<button class="danger-button full" type="button" data-action="cancel-order" data-id="${detail.id}">주문 취소</button>` : `<p class="subtle-text">현재 상태에서는 주문을 취소할 수 없습니다.</p>`}
+      </aside>
+    </div>`;
 }
 
 async function cancelOrder(id) {
-  await api(`/user/order/${id}/cancelOrder`, { method: "DELETE" });
-  toast("주문을 취소했습니다.");
-  await loadOrders();
+  if (!state.orderDetail || String(state.orderDetail.id) !== String(id) || !canCancel(state.orderDetail)) throw new Error("현재 주문은 취소할 수 없습니다.");
+  if (!await confirmAction("주문을 취소할까요?", "배송 준비 상태의 주문만 취소할 수 있습니다.")) return;
+  await api(`/user/order/${id}/cancelOrder`, {method:"DELETE"});
+  state.itemPage = null; toast("주문을 취소했습니다."); await loadOrderDetail(id);
 }
 
 async function loadCurrentUser({ silent = false } = {}) {
   if (!storage.token) return null;
-
   try {
     const profile = await api("/user/getUser");
-    storage.username = profile.username;
-    storage.role = profile.role;
-    updateAuthUi();
-    return profile;
+    state.profile = profile; storage.username = profile.username; storage.role = profile.role;
+    updateAuthUi(); return profile;
   } catch (error) {
+    if (error.status === 401) { clearAuth(); updateAuthUi(); }
     if (!silent) throw error;
-    clearAuth();
-    updateAuthUi();
     return null;
   }
 }
 
 async function loadProfile() {
-  renderLoading("#profileBox", "회원 정보를 불러오는 중입니다.");
   const profile = await loadCurrentUser();
-  $("#profileBox").classList.remove("empty-state");
-  $("#profileBox").innerHTML = `
-    <div class="info-grid">
-      <div><span>ID</span><strong>${profile.id}</strong></div>
-      <div><span>아이디</span><strong>${escapeHtml(profile.username)}</strong></div>
-      <div><span>이름</span><strong>${escapeHtml(profile.name)}</strong></div>
-      <div><span>생년월일</span><strong>${escapeHtml(profile.birth)}</strong></div>
-      <div><span>권한</span><strong>${escapeHtml(profile.role)}</strong></div>
-    </div>
-  `;
+  if (!profile) throw new Error("로그인 후 이용해 주세요.");
   $("#profileUpdateForm [name='name']").value = profile.name || "";
   $("#profileUpdateForm [name='birth']").value = profile.birth || "";
-  updateAuthUi();
+  $("#profileBox").innerHTML = `<h2>안녕하세요, ${escapeHtml(profile.name)}님</h2><p class="subtle-text">${escapeHtml(profile.username)} · 생일 ${escapeHtml(profile.birth)} · ${badge(profile.role)}</p>`;
 }
 
 async function updateProfile(event) {
@@ -899,11 +727,12 @@ async function updatePassword(event) {
     body: formData(event.target),
   });
   event.target.reset();
-  toast("비밀번호를 변경했습니다.");
+  clearAuth(); updateAuthUi(); location.hash = "#auth";
+  toast("비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.");
 }
 
 async function deleteAccount() {
-  if (!confirm("정말 탈퇴하시겠습니까?")) return;
+  if (!await confirmAction("정말 탈퇴하시겠습니까?", "회원 정보가 삭제됩니다. 이 작업을 진행하려면 확인을 눌러 주세요.")) return;
   await api("/user/deleteUser", { method: "DELETE" });
   clearAuth();
   updateAuthUi();
@@ -1039,7 +868,7 @@ function renderUserCoupons(coupons) {
 
 async function saveReview(event) {
   event.preventDefault();
-  if (!state.currentItem) return;
+  if (!requireLogin() || !state.currentItem) return;
   const form = event.target;
   const data = formData(form);
   const body = {
@@ -1054,28 +883,25 @@ async function saveReview(event) {
     await api(`/user/item/${state.currentItem.id}/review/createReview/`, { method: "POST", body });
     toast("리뷰를 작성했습니다.");
   }
-  form.reset();
+  form.reset(); form.elements.reviewId.value = "";
   await loadItemReviews(state.currentItem.id);
 }
 
-async function loadUserReviews() {
-  renderLoading("#userReviewList", "리뷰 목록을 불러오는 중입니다.");
-  const reviews = await api("/user/getUserReview/");
-  renderReviews("#userReviewList", reviews || []);
+async function loadUserReviews(page = 0) {
+  renderLoading("#userReviewList");
+  const result = await api(`/user/getUserReview/?page=${page}&size=5`);
+  renderReviews("#userReviewList",result,"page-user-reviews");
 }
 
 function fillReviewForm(review) {
-  const form = $("#reviewForm");
-  if (!form) {
-    location.hash = `#detail/${review.itemId}`;
-    setTimeout(() => fillReviewForm(review), 400);
-    return;
+  if (String(review.userId) !== String(state.profile?.id)) return;
+  if (state.currentView !== "detail" || String(state.currentItem?.id) !== String(review.itemId) || !$("#reviewForm")) {
+    state.reviewEditing = review; location.hash = `#detail/${review.itemId}`; return;
   }
-  form.elements.reviewId.value = review.id;
-  form.elements.title.value = review.title || "";
-  form.elements.comment.value = review.comment || "";
-  form.elements.star.value = review.star || 5;
-  form.scrollIntoView({ behavior: "smooth", block: "center" });
+  const form = $("#reviewForm");
+  form.elements.reviewId.value = review.id; form.elements.title.value = review.title || "";
+  form.elements.comment.value = review.comment || ""; form.elements.star.value = review.star ?? 5;
+  form.scrollIntoView({behavior:"smooth",block:"center"});
 }
 
 async function deleteReview(id) {
@@ -1093,12 +919,14 @@ async function login(event) {
     auth: false,
     body: data,
   });
+  clearAuth();
   storage.token = result.token;
   storage.refreshToken = result.refreshToken;
   storage.username = data.username;
   updateAuthUi();
   await loadCurrentUser();
   toast("로그인했습니다.");
+  event.target.reset(); $("#loginFeedback").textContent = "";
   location.hash = "#store";
 }
 
@@ -1125,17 +953,7 @@ async function validateToken() {
 }
 
 async function renewToken() {
-  if (!storage.refreshToken) return toast("refreshToken이 없습니다.", true);
-  const result = await api("/public/tokenRenew", {
-    method: "POST",
-    auth: false,
-    body: { token: storage.refreshToken },
-  });
-  storage.token = result.token;
-  storage.refreshToken = result.refreshToken;
-  await loadCurrentUser();
-  updateAuthUi();
-  toast("토큰을 재발급했습니다.");
+  await refreshTokens(); await loadCurrentUser(); toast("로그인 상태를 갱신했습니다.");
 }
 
 function logout() {
@@ -1146,17 +964,19 @@ function logout() {
 }
 
 function fillAdminItem(button) {
+  if (busyActions.has("adminItemForm")) return;
   if (!requireAdmin()) return;
   const id = Number(button.dataset.id);
-  const item = state.items.find((candidate) => candidate.id === id) || state.currentItem;
-  if (!item) return;
+  const item = (state.adminItems || []).find(item => item.id === id) || state.items.find(item => item.id === id) || state.currentItem;
+  if (!item || item.id !== id) return;
   const form = $("#adminItemForm");
-  form.elements.itemId.value = item.id;
-  form.elements.name.value = item.name || "";
-  form.elements.stock.value = item.stock ?? 0;
-  form.elements.itemPrice.value = item.itemPrice ?? 0;
-  location.hash = "#admin";
-  toast("상품 편집 폼에 값을 채웠습니다. 카테고리 ID는 직접 확인해 주세요.");
+  clearImagePreview();
+  $("#adminImagePreview").src = getProductImage(item.id);
+  $("#adminImageStatus").textContent = "현재 이미지입니다. 파일을 선택하면 교체할 수 있습니다.";
+  form.elements.itemId.value = item.id; form.elements.name.value = item.name || "";
+  form.elements.stock.value = item.stock ?? 0; form.elements.itemPrice.value = item.itemPrice ?? 0;
+  form.elements.categoryId.required = false; form.elements.categoryId.disabled = true;
+  location.hash = "#admin/catalog";
 }
 
 function fillCategoryForm(button) {
@@ -1170,7 +990,9 @@ function fillCategoryForm(button) {
   form.elements.depth.value = category.depth ?? 0;
   form.elements.orderIndex.value = category.orderIndex ?? 0;
   form.elements.parentId.value = "";
-  location.hash = "#admin";
+  $("#adminCategoryForm").closest("details").open = true;
+  form.elements.depth.disabled = true; form.elements.parentId.disabled = true;
+  location.hash = "#admin/catalog";
 }
 
 function findCategoryById(categories, id) {
@@ -1208,7 +1030,7 @@ async function saveAdminCategory(event) {
     });
     toast("카테고리를 생성했습니다.");
   }
-  event.target.reset();
+  resetEditor(event.target);
   await safeRun(loadCategories);
 }
 
@@ -1217,29 +1039,64 @@ async function deleteCategory() {
   const id = $("#adminCategoryForm [name='categoryId']").value || prompt("삭제할 카테고리 ID");
   if (!id) return;
   await api(`/admin/category/deleteCategory/${id}`, { method: "DELETE" });
-  $("#adminCategoryForm").reset();
+  resetEditor($("#adminCategoryForm"));
   toast("카테고리를 삭제했습니다.");
   await safeRun(loadCategories);
 }
 
+let imagePreviewUrl = null;
+function clearImagePreview() {
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  imagePreviewUrl = null;
+  $("#adminItemForm").elements.imageFile.value = "";
+  $("#adminImagePreview").src = getProductImage(null);
+}
+function refreshProductImages(id) {
+  const url = getProductImage(id);
+  $$('img[data-product-image]').forEach(img => {
+    if (img.dataset.productId === String(id) || img.id === "adminImagePreview") img.src = `${url}?v=${Date.now()}`;
+  });
+}
+async function uploadAdminImage() {
+  const form = $("#adminItemForm");
+  const id = form.elements.itemId.value;
+  const file = form.elements.imageFile.files[0];
+  if (!id || !file) throw new Error("저장된 상품과 업로드할 파일을 선택하세요.");
+  const status = $("#adminImageStatus");
+  if (file.size > 5 * 1024 * 1024 || !["image/jpeg","image/png","image/webp"].includes(file.type)) {
+    status.textContent = "JPEG, PNG, WebP 파일을 최대 5MB까지 선택하세요.";
+    throw new Error(status.textContent);
+  }
+  status.textContent = "이미지 업로드 중…";
+  const body = new FormData(); body.append("file",file);
+  try {
+    await api(`/admin/item/${id}/image`,{method:"POST",body});
+    clearImagePreview(); refreshProductImages(id);
+    status.textContent = "상품 이미지가 저장되었습니다.";
+  } catch (error) {
+    status.textContent = `상품은 유지됩니다. 이미지 업로드 실패: ${error.message} 파일을 유지했으니 재시도할 수 있습니다.`;
+    throw error;
+  }
+}
 async function saveAdminItem(event) {
   event.preventDefault();
   if (!requireAdmin()) return;
-  const data = formData(event.target);
-  const body = {
-    name: data.name,
-    stock: Number(data.stock || 0),
-    itemPrice: Number(data.itemPrice || 0),
-  };
-  if (data.itemId) {
-    await api(`/admin/item/updateItem/${data.itemId}`, { method: "PUT", body });
-    toast("상품을 수정했습니다.");
-  } else {
-    await api(`/admin/category/${data.categoryId}/item/createItem/`, { method: "POST", body });
-    toast("상품을 생성했습니다.");
+  const form = event.target, data = formData(form);
+  const body = {name:data.name,stock:Number(data.stock || 0),itemPrice:Number(data.itemPrice || 0)};
+  const result = data.itemId
+    ? await api(`/admin/item/updateItem/${data.itemId}`,{method:"PUT",body})
+    : await api(`/admin/category/${data.categoryId}/item/createItem/`,{method:"POST",body});
+  const id = data.itemId || result?.id;
+  if (!id) throw new Error("상품 저장 응답에서 ID를 확인하지 못했습니다. 목록을 새로 조회하세요.");
+  form.elements.itemId.value = id;
+  form.elements.categoryId.disabled = true; form.elements.categoryId.required = false;
+  toast("상품 정보가 저장되었습니다.");
+  $("#adminImageStatus").textContent = "상품 정보가 저장되었습니다. 이미지 변경은 없습니다.";
+  if (form.elements.imageFile.files.length) {
+    try { await uploadAdminImage(); } catch (error) { toast("상품 저장 성공 · 이미지 업로드 실패. 재시도해 주세요.",true); }
   }
-  event.target.reset();
-  await safeRun(loadItems);
+  state.itemPage = null;
+  await safeRun(() => loadAdminItems(0));
 }
 
 async function deleteItem() {
@@ -1247,9 +1104,10 @@ async function deleteItem() {
   const id = $("#adminItemForm [name='itemId']").value || prompt("삭제할 상품 ID");
   if (!id) return;
   await api(`/admin/item/deleteItem/${id}`, { method: "DELETE" });
-  $("#adminItemForm").reset();
+  resetEditor($("#adminItemForm"));
   toast("상품을 삭제했습니다.");
-  await safeRun(loadItems);
+  state.itemPage = null;
+  await safeRun(() => loadAdminItems(0));
 }
 
 async function loadAdminCoupons(page = 0) {
@@ -1326,7 +1184,7 @@ async function saveAdminCoupon(event) {
     await api("/admin/coupon/createCoupon", { method: "POST", body });
     toast("쿠폰을 생성했습니다.");
   }
-  event.target.reset();
+  resetEditor(event.target);
   await loadAdminCoupons();
 }
 
@@ -1335,7 +1193,7 @@ async function deleteCoupon() {
   const id = $("#adminCouponForm [name='couponId']").value || prompt("삭제할 쿠폰 ID");
   if (!id) return;
   await api(`/admin/coupon/${id}/deleteCoupon`, { method: "DELETE" });
-  $("#adminCouponForm").reset();
+  resetEditor($("#adminCouponForm"));
   toast("쿠폰을 삭제했습니다.");
   await loadAdminCoupons();
 }
@@ -1351,42 +1209,18 @@ async function updateDelivery(event) {
   toast("배송 상태를 변경했습니다.");
 }
 
-async function loadUsers() {
+async function loadUsers(page = 0) {
   if (!requireAdmin()) return;
-  renderLoading("#adminUserList", "회원 목록을 불러오는 중입니다.");
-  const page = await api("/admin/getAllUser?page=0&size=30");
-  const users = page?.content || page || [];
-  if (!users.length) {
-    $("#adminUserList").innerHTML = `<div class="empty-state">회원이 없습니다.</div>`;
-    return;
-  }
-  $("#adminUserList").innerHTML = `
-    <table>
-      <thead><tr><th>ID</th><th>아이디</th><th>이름</th><th>생년월일</th><th>권한</th></tr></thead>
-      <tbody>${users
-        .map(
-          (user) => `
-            <tr>
-              <td>${user.id}</td>
-              <td>${escapeHtml(user.username)}</td>
-              <td>${escapeHtml(user.name)}</td>
-              <td>${escapeHtml(user.birth)}</td>
-              <td>${badge(user.role)}</td>
-            </tr>
-          `,
-        )
-        .join("")}</tbody>
-    </table>
-  `;
+  renderLoading("#adminUserList");
+  const result = await api(`/admin/getAllUser?page=${Number(page) || 0}&size=10`);
+  const users = result?.content || [];
+  $("#adminUserList").innerHTML = users.length ? `<table><thead><tr><th>ID</th><th>아이디</th><th>이름</th><th>생일</th><th>권한</th></tr></thead><tbody>${users.map(user => `<tr><td>${user.id}</td><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.name)}</td><td>${escapeHtml(user.birth)}</td><td>${badge(user.role)}</td></tr>`).join("")}</tbody></table>${pager(result,"page-users")}` : emptyState("등록된 회원이 없습니다.");
 }
 
 function switchAdminTab(tab) {
-  $$(".admin-tabs button").forEach((button) => button.classList.toggle("active", button.dataset.adminTab === tab));
-  $$(".admin-section").forEach((section) => section.classList.add("hidden"));
-  $(`#admin-${tab}`)?.classList.remove("hidden");
-  if (tab === "coupon" && !state.adminCouponPage) {
-    safeRun(() => loadAdminCoupons());
-  }
+  $$("[data-admin-tab]").forEach(node => node.classList.toggle("active", node.dataset.adminTab === tab));
+  $$(".admin-section").forEach(node => node.classList.toggle("hidden", node.id !== `admin-${tab}`));
+  $("#currentViewTitle").textContent = {catalog:"상품 · 카테고리 관리",coupon:"쿠폰 관리",delivery:"배송 · 회원 관리"}[tab];
 }
 
 function wsLog(message) {
@@ -1398,37 +1232,39 @@ function wsLog(message) {
 
 function connectWs() {
   const Stomp = window.StompJs;
+  if (!requireLogin()) return;
+  if (formData($("#wsForm")).subscribeType === "admin" && !isAdmin()) throw new Error("관리자 알림은 관리자만 구독할 수 있습니다.");
   if (!Stomp) {
-    wsLog("STOMP 라이브러리를 불러오지 못했습니다.");
-    return;
+    setWsStatus("연결 불가"); throw new Error("알림 라이브러리를 불러올 수 없습니다. 페이지를 새로고침해 주세요.");
   }
   const form = $("#wsForm");
   const data = formData(form);
-  const token = data.token || storage.token;
+  const token = storage.token;
   if (!token) {
     wsLog("JWT가 필요합니다.");
     return;
   }
-  if (state.wsClient?.active) state.wsClient.deactivate();
+  if (state.wsClient?.active) return;
+  setWsStatus("연결 중");
 
-  const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
   const destination =
     data.subscribeType === "admin" ? "/user/queue/admin-notifications" : "/user/queue/notifications";
 
   state.wsClient = new Stomp.Client({
-    brokerURL: `${wsProtocol}//${location.host}/ws`,
+    brokerURL: `${new URL(apiBase || location.origin).protocol === "https:" ? "wss:" : "ws:"}//${new URL(apiBase || location.origin).host}/ws`,
     connectHeaders: { Authorization: `Bearer ${token}` },
-    reconnectDelay: 0,
+    reconnectDelay: 0, connectionTimeout: 10000,
     onConnect: () => {
-      wsLog(`connected: ${destination}`);
-      state.wsClient.subscribe(destination, (message) => wsLog(message.body));
+      setWsStatus("연결됨"); wsLog("알림 연결 완료");
+      state.wsClient.subscribe(destination, message => receiveNotification(message.body));
     },
     onStompError: (frame) => {
-      wsLog(`STOMP ERROR: ${frame.headers?.message || "unknown"}`);
+      setWsStatus("연결 오류"); state.wsClient.deactivate();
+      wsLog(`인증 또는 구독 오류: ${frame.headers?.message || "알 수 없음"}`);
       if (frame.body) wsLog(frame.body);
     },
-    onWebSocketError: () => wsLog("WebSocket error"),
-    onWebSocketClose: () => wsLog("WebSocket closed"),
+    onWebSocketError: () => { setWsStatus("연결 오류"); wsLog("연결 오류가 발생했습니다."); },
+    onWebSocketClose: () => { setWsStatus("연결 끊김"); wsLog("연결이 끊어졌습니다. 연결 버튼으로 다시 연결하세요."); state.wsClient?.deactivate(); },
   });
   state.wsClient.activate();
 }
@@ -1436,7 +1272,7 @@ function connectWs() {
 function disconnectWs() {
   if (!state.wsClient) return;
   state.wsClient.deactivate();
-  wsLog("disconnect requested");
+  setWsStatus("연결 해제"); wsLog("연결을 해제했습니다.");
 }
 
 const actions = {
@@ -1446,6 +1282,7 @@ const actions = {
   "select-category": async (button) => {
     $("#storeFilterForm [name='page']").value = "0";
     $("#storeFilterForm [name='categoryId']").value = button.dataset.id;
+    $("#categorySelection").textContent = findCategoryById(state.categories,Number(button.dataset.id))?.name || "카테고리 상품";
     await loadItems();
   },
   "load-child-category": (button) => loadChildCategory(button.dataset.id),
@@ -1470,8 +1307,8 @@ const actions = {
   "go-checkout-selected": goToCheckoutWithSelected,
   "clear-cart": clearCart,
   "load-order-page": loadOrderPage,
-  "load-orders": loadOrders,
-  "load-order-detail": (button) => loadOrderDetail(button.dataset.id),
+  "load-orders": () => loadOrders(0),
+  "load-order-detail": (button) => { location.hash = `#order-detail/${button.dataset.id}`; },
   "cancel-order": (button) => cancelOrder(button.dataset.id),
   "load-profile": loadProfile,
   "load-addresses": loadAddresses,
@@ -1480,7 +1317,7 @@ const actions = {
   "set-default-address": (button) => setDefaultAddress(button.dataset.id),
   "delete-address": (button) => deleteAddress(button.dataset.id),
   "load-user-coupons": loadUserCoupons,
-  "load-user-reviews": loadUserReviews,
+  "load-user-reviews": () => loadUserReviews(0),
   "delete-account": deleteAccount,
   "edit-review": (button) => fillReviewForm(JSON.parse(button.dataset.review)),
   "delete-review": (button) => deleteReview(button.dataset.id),
@@ -1494,79 +1331,278 @@ const actions = {
   "page-admin-coupons": (button) => loadAdminCoupons(Number(button.dataset.page || 0)),
   "edit-coupon": (button) => fillCouponForm(JSON.parse(button.dataset.coupon)),
   "delete-coupon": deleteCoupon,
-  "load-users": loadUsers,
+  "load-users": () => loadUsers(0),
   "connect-ws": connectWs,
   "disconnect-ws": disconnectWs,
 };
 
-document.addEventListener("click", (event) => {
-  const actionNode = event.target.closest("[data-action]");
-  if (!actionNode) return;
-  const handler = actions[actionNode.dataset.action];
+function productImage(id, name, lazy = true) {
+  return `<img data-product-image data-product-id="${escapeHtml(id)}" src="${escapeHtml(getProductImage(id))}" alt="${escapeHtml(name || "상품 이미지")}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="600" height="600">`;
+}
+
+function productCard(item) {
+  const inStock = Number(item.stock) > 0;
+  return `<article class="item-card"><a class="product-link" href="#detail/${item.id}"><div class="product-visual">${productImage(item.id,item.name)}</div><div class="item-copy"><h3>${escapeHtml(item.name)}</h3><div class="price">${money(item.itemPrice)}</div><div class="meta-row"><span>★ ${Number(item.avgStar || 0).toFixed(1)}</span><span>${inStock ? `재고 ${escapeHtml(item.stock)}개` : "품절"}</span></div></div></a><div class="item-actions"><a class="secondary-button" href="#detail/${item.id}">상세 보기</a><button class="primary-button" type="button" data-action="add-cart" data-id="${item.id}" ${inStock ? "" : "disabled"}>담기</button></div></article>`;
+}
+
+function emptyState(message, href, label) {
+  return `<div class="empty-state">${escapeHtml(message)}${href ? `<a class="secondary-button" href="${href}">${escapeHtml(label)}</a>` : ""}</div>`;
+}
+
+function pager(result, action) {
+  if (!result || Number(result.totalPages) <= 1) return "";
+  const page = result.page ?? result.number ?? result.pageable?.pageNumber ?? 0;
+  return `<div class="pager"><button class="ghost-button" type="button" data-action="${action}" data-page="${page-1}" ${page <= 0 ? "disabled" : ""}>이전</button><span>${page+1} / ${result.totalPages}</span><button class="ghost-button" type="button" data-action="${action}" data-page="${page+1}" ${page+1 >= result.totalPages ? "disabled" : ""}>다음</button></div>`;
+}
+
+function clientPage(items, page, size) {
+  const totalPages = Math.ceil(items.length/size);
+  const actual = Math.max(0,Math.min(page,Math.max(0,totalPages-1)));
+  return {content:items.slice(actual*size,(actual+1)*size),page:actual,totalPages};
+}
+
+async function loadFeatured() {
+  renderLoading("#featuredGrid");
+  const result = await api("/public/item/getAllItem?page=0&size=3", {auth:false});
+  $("#featuredGrid").innerHTML = result.content?.length ? result.content.map(productCard).join("") : emptyState("새로운 초록을 준비하고 있어요. 상품 등록 후 이곳에서 만나요.","#store","전체 상품 보기");
+}
+
+function flattenCategories(categories) {
+  return categories.flatMap(category => [category,...flattenCategories(category.children || [])]);
+}
+
+async function loadAdminItems(page = 0) {
+  renderLoading("#adminItemList");
+  const result = await api(`/public/item/getAllItem?page=${page}&size=10`,{auth:false});
+  state.adminItems = result.content || [];
+  $("#adminItemList").innerHTML = state.adminItems.length ? `<table><thead><tr><th>ID</th><th>상품명</th><th>가격</th><th>재고</th><th>관리</th></tr></thead><tbody>${state.adminItems.map(item => `<tr><td>${item.id}</td><td><span class="line-product">${productImage(item.id,item.name)}${escapeHtml(item.name)}</span></td><td>${money(item.itemPrice)}</td><td>${item.stock}</td><td><button class="small-button" type="button" data-action="fill-admin-item" data-id="${item.id}">수정 · 삭제</button></td></tr>`).join("")}</tbody></table>` : emptyState("등록된 상품이 없습니다. 카테고리를 만든 뒤 상품을 등록해 주세요.");
+  $("#adminItemPager").innerHTML = pager(result,"page-admin-items");
+}
+
+async function attachStock(items) {
+  const results = new Map();
+  const ids = [...new Set(items.map(item => item.itemId))];
+  // 한 번에 최대 4개 요청으로 기존 상세 API를 사용합니다.
+  for (let index = 0; index < ids.length; index += 4) {
+    await Promise.all(ids.slice(index,index+4).map(async id => {
+      try { results.set(id, await api(`/public/item/getItem/${id}`,{auth:false})); }
+      catch (error) { results.set(id,{error}); }
+    }));
+  }
+  for (const item of items) {
+    const product = results.get(item.itemId);
+    delete item.currentStock; delete item.productMissing;
+    if (product?.error) item.productMissing = product.error.status === 404;
+    else item.currentStock = product?.stock;
+  }
+}
+
+function stockLabel(item) {
+  if (item.productMissing) return "현재 판매 정보를 찾을 수 없습니다.";
+  if (item.currentStock === undefined) return "재고 확인 불가 · 주문 시 서버에서 확인합니다.";
+  if (item.currentStock === 0) return badge("품절");
+  return item.quantity > item.currentStock ? `<span class="badge red">재고 부족 · ${item.currentStock}개 남음</span>` : `재고 ${item.currentStock}개`;
+}
+
+function updateCartSummary() {
+  $("#cartSelectedCount").textContent = `${state.selectedCartIds.size}개`;
+  const selected = (state.cart?.cartItemList || []).filter(item => state.selectedCartIds.has(item.id));
+  $("#cartTotalPrice").textContent = money(selected.reduce((sum,item) => sum+Number(item.totalPrice),0));
+  const blocked = selected.some(item => item.productMissing || (item.currentStock !== undefined && item.quantity > item.currentStock));
+  $("[data-action='go-checkout-selected']").disabled = !selected.length || blocked;
+}
+
+function canCancel(detail) {
+  return detail.deliveryResponse?.status === "READY" && detail.orderStatus !== "CANCELLED";
+}
+
+function orderCard(order) {
+  return `<article class="list-card order-card"><a href="#order-detail/${order.id}"><strong>주문 #${order.id}</strong><p>${escapeHtml(order.orderDate)} · ${money(order.totalPrice)}</p></a><div class="meta-row">${badge(order.orderStatus)} ${badge(order.deliveryStatus)}<a class="small-button" href="#order-detail/${order.id}">상세 보기</a></div></article>`;
+}
+
+async function loadDashboard() {
+  renderLoading("#profileBox"); renderLoading("#recentOrders"); renderLoading("#dashboardCoupons");
+  await loadProfile();
+  await Promise.all([
+    safeRun(async () => {
+      try {
+        const orders = await api("/user/order/getOrderList") || [];
+        orders.sort((a,b) => String(b.orderDate).localeCompare(String(a.orderDate)) || b.id-a.id);
+        $("#recentOrders").innerHTML = `<p class="subtle-text">전체 주문 ${orders.length}건</p>`+(orders.length ? orders.slice(0,3).map(orderCard).join("") : emptyState("아직 주문이 없습니다."));
+      } catch (error) { renderFailure("#recentOrders",error,"dashboard"); throw error; }
+    }),
+    safeRun(async () => {
+      try {
+        const coupons = await api("/user/coupon/couponPublish/getCouponPublish") || [];
+        $("#dashboardCoupons").innerHTML = `<p>사용 가능 ${coupons.filter(c => c.status === "AVAILABLE").length}장</p>`+(coupons.length ? coupons.slice(0,3).map(coupon => `<p><strong>${escapeHtml(coupon.couponName)}</strong><br>${money(coupon.discount)} · ${badge(coupon.status)}<br><small>${escapeHtml(coupon.validStart)} ~ ${escapeHtml(coupon.validEnd)}</small></p>`).join("") : emptyState("보유 쿠폰이 없습니다."));
+      } catch (error) { renderFailure("#dashboardCoupons",error,"dashboard"); throw error; }
+    })
+  ]);
+}
+
+function resetEditor(form) {
+  form.reset();
+  $$('input[type="hidden"]',form).forEach(input => { input.value = ""; });
+  $$('input,select',form).forEach(input => { input.disabled = false; });
+  if (form.id === "adminItemForm") {
+    form.elements.categoryId.required = true; clearImagePreview();
+    $("#adminImageStatus").textContent = "상품 저장 후 선택한 이미지를 업로드합니다.";
+  }
+}
+
+function confirmAction(title, message) {
+  const dialog = $("#confirmDialog");
+  $("#confirmTitle").textContent = title; $("#confirmMessage").textContent = message;
+  return new Promise(resolve => {
+    dialog.returnValue = "cancel";
+    dialog.addEventListener("close",() => resolve(dialog.returnValue === "confirm"),{once:true});
+    dialog.showModal();
+  });
+}
+
+function setWsStatus(message) {
+  $("#wsStatus").textContent = message;
+  $("#wsStatus").classList.toggle("green",message === "연결됨");
+}
+
+function receiveNotification(body) {
+  let data;
+  try { data = JSON.parse(body); } catch { data = {content:body}; }
+  state.notifications = [{...data,receivedAt:new Date().toLocaleTimeString("ko-KR")},...(state.notifications || [])].slice(0,100);
+  $("#notificationList").innerHTML = state.notifications.map(note => `<article class="review-card"><h3>${escapeHtml(note.title || "새 알림")}</h3><p>${escapeHtml(note.content)}</p><small>${escapeHtml(note.createdAt || note.receivedAt)}</small></article>`).join("");
+  toast(data.title || "새 알림이 도착했습니다.");
+}
+
+// 재시도는 실패했던 조회의 인자를 유지합니다. 실패를 빈 목록으로 바꾸지 않습니다.
+const retries = new Map();
+function renderFailure(selector, error, retryKey) {
+  const target = $(selector); if (!target) return;
+  target.innerHTML = `<div class="error-state" role="alert"><h3>정보를 불러오지 못했습니다</h3><p>${escapeHtml(error.message)}</p><button class="danger-button" type="button" data-action="retry" data-key="${retryKey}">다시 시도</button>${error.status === 401 ? '<a class="secondary-button" href="#auth">로그인</a>' : ""}</div>`;
+}
+function withFailure(fn, selectors, key) {
+  const wrapped = async (...args) => {
+    retries.set(key,() => wrapped(...args));
+    try { return await fn(...args); }
+    catch (error) { selectors.forEach(selector => renderFailure(selector,error,key)); throw error; }
+  };
+  return wrapped;
+}
+loadFeatured = withFailure(loadFeatured,["#featuredGrid"],"featured");
+loadItems = withFailure(loadItems,["#itemGrid"],"items");
+loadCategories = withFailure(loadCategories,["#categoryTree","#adminCategoryTree"],"categories");
+loadItemDetail = withFailure(loadItemDetail,["#detailContainer"],"detail");
+loadItemReviews = withFailure(loadItemReviews,["#itemReviewList"],"item-reviews");
+loadCart = withFailure(loadCart,["#cartList"],"cart");
+loadOrderPage = withFailure(loadOrderPage,["#checkoutAddressList","#checkoutCouponList","#checkoutCartItems"],"checkout");
+loadOrders = withFailure(loadOrders,["#orderList"],"orders");
+loadOrderDetail = withFailure(loadOrderDetail,["#orderDetail"],"order-detail");
+loadProfile = withFailure(loadProfile,["#profileBox"],"profile");
+loadAddresses = withFailure(loadAddresses,["#addressList"],"addresses");
+loadUserCoupons = withFailure(loadUserCoupons,["#userCouponList"],"coupons");
+loadUserReviews = withFailure(loadUserReviews,["#userReviewList"],"reviews");
+loadAdminItems = withFailure(loadAdminItems,["#adminItemList"],"admin-items");
+loadAdminCoupons = withFailure(loadAdminCoupons,["#adminCouponList"],"admin-coupons");
+loadUsers = withFailure(loadUsers,["#adminUserList"],"users");
+loadDashboard = withFailure(loadDashboard,["#profileBox","#recentOrders","#dashboardCoupons"],"dashboard");
+retries.set("dashboard",loadDashboard);
+
+Object.assign(actions,{
+  "new-checkout": () => { state.pendingOrder = null; return loadOrderPage(); },
+  "retry": button => retries.get(button.dataset.key)?.(),
+  "page-orders": button => { state.ordersPage = Number(button.dataset.page); renderOrders(); },
+  "page-item-reviews": button => loadItemReviews(state.currentItem.id,Number(button.dataset.page)),
+  "page-user-reviews": button => loadUserReviews(Number(button.dataset.page)),
+  "page-users": button => loadUsers(Number(button.dataset.page)),
+  "page-admin-items": button => loadAdminItems(Number(button.dataset.page)),
+  "select-all-cart": () => { const all = $$(".cart-check"); const checked = all.every(input => input.checked); all.forEach(input => { input.checked = !checked; }); syncCartSelection(); },
+  "reset-editor": button => resetEditor(document.getElementById(button.dataset.form)),
+  "select-checkout-address": button => {
+    $("#orderForm [name='addressId']").value = button.dataset.id;
+    $$("#checkoutAddressList .option-card").forEach(node => node.classList.toggle("selected",node === button));
+  },
+  "select-checkout-coupon": button => {
+    $("#orderForm [name='couponPublishId']").value = button.dataset.id;
+    $$("#checkoutCouponList .option-card").forEach(node => node.classList.toggle("selected",node === button));
+    state.checkoutCouponDiscount = Number(button.dataset.discount); updateCheckoutSummary();
+  }
+});
+
+// 기존 로그인·CRUD 핸들러를 유지하고 폼/작업 단위로 중복 요청을 방지합니다.
+const busyActions = new Set();
+async function runInteraction(node, key, callback) {
+  if (busyActions.has(key)) return;
+  busyActions.add(key);
+  const buttons = node.matches("form") ? $$("button",node) : [node];
+  const previous = buttons.map(button => button.disabled);
+  buttons.forEach(button => { button.disabled = true; }); node.setAttribute("aria-busy","true");
+  try { await callback(); }
+  catch (error) {
+    toast(error.message || "요청에 실패했습니다.",true);
+    if (key === "loginForm") $("#loginFeedback").textContent = error.message;
+  } finally {
+    buttons.forEach((button,index) => { button.disabled = previous[index]; });
+    if (key === "orderForm" && state.pendingOrder) $("#orderForm button[type='submit']").disabled = true;
+    node.removeAttribute("aria-busy"); busyActions.delete(key);
+  }
+}
+
+document.addEventListener("click",event => {
+  const button = event.target.closest("[data-action]");
+  if (!button || button.disabled) return;
+  const action = button.dataset.action; const handler = actions[action];
   if (!handler) return;
   event.preventDefault();
-  safeRun(() => handler(actionNode, event));
+  runInteraction(button,action,async () => {
+    if (["delete-cart-item","delete-selected-cart","clear-cart","delete-address","delete-review","delete-category","delete-item","delete-coupon"].includes(action)) {
+      if (!await confirmAction("삭제할까요?","선택한 내용을 삭제하려면 확인을 눌러 주세요.")) return;
+    }
+    await handler(button,event);
+  });
 });
 
-document.addEventListener("change", (event) => {
-  if (event.target.matches(".cart-check")) syncCartSelection();
-});
-
-$("#storeFilterForm").addEventListener("submit", (event) => {
+const submitHandlers = {
+  loginForm:login,signupForm:signup,orderForm:submitCheckout,
+  profileUpdateForm:updateProfile,passwordForm:updatePassword,addressForm:saveAddress,
+  couponPublishForm:publishCoupon,adminCategoryForm:saveAdminCategory,adminItemForm:saveAdminItem,
+  adminCouponForm:saveAdminCoupon,deliveryForm:updateDelivery,reviewForm:saveReview,
+  storeFilterForm: async event => { event.target.elements.page.value = "0"; await loadItems(); }
+};
+document.addEventListener("submit",event => {
+  const handler = submitHandlers[event.target.id];
+  if (!handler) return;
   event.preventDefault();
-  safeRun(loadItems);
+  runInteraction(event.target,event.target.id,() => handler(event));
 });
-$("#loginForm").addEventListener("submit", (event) => safeRun(() => login(event)));
-$("#signupForm").addEventListener("submit", (event) => safeRun(() => signup(event)));
-$("#logoutBtn").addEventListener("click", logout);
-$("#orderForm").addEventListener("submit", (event) => safeRun(() => submitCheckout(event)));
-$("#orderDetailForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  safeRun(() => loadOrderDetail(formData(event.target).orderId));
-});
-$("#profileUpdateForm").addEventListener("submit", (event) => safeRun(() => updateProfile(event)));
-$("#passwordForm").addEventListener("submit", (event) => safeRun(() => updatePassword(event)));
-$("#addressForm").addEventListener("submit", (event) => safeRun(() => saveAddress(event)));
-$("#couponPublishForm").addEventListener("submit", (event) => safeRun(() => publishCoupon(event)));
-$("#adminCategoryForm").addEventListener("submit", (event) => safeRun(() => saveAdminCategory(event)));
-$("#adminItemForm").addEventListener("submit", (event) => safeRun(() => saveAdminItem(event)));
-$("#adminCouponForm").addEventListener("submit", (event) => safeRun(() => saveAdminCoupon(event)));
-$("#deliveryForm").addEventListener("submit", (event) => safeRun(() => updateDelivery(event)));
-
-document.addEventListener("submit", (event) => {
-  if (event.target.id === "reviewForm") {
-    event.preventDefault();
-    safeRun(() => saveReview(event));
-  }
-});
-
-document.addEventListener("click", (event) => {
-  const addressOption = event.target.closest("[data-action='select-checkout-address']");
-  if (addressOption) {
-    $("#orderForm [name='addressId']").value = addressOption.dataset.id;
-    $$("#checkoutAddressList .option-card").forEach((node) => node.classList.remove("selected"));
-    addressOption.classList.add("selected");
-  }
-  const couponOption = event.target.closest("[data-action='select-checkout-coupon']");
-  if (couponOption) {
-    $("#orderForm [name='couponPublishId']").value = couponOption.dataset.id;
-    $$("#checkoutCouponList .option-card").forEach((node) => node.classList.remove("selected"));
-    couponOption.classList.add("selected");
-    state.checkoutCouponDiscount = Number(couponOption.dataset.discount || 0);
-    updateCheckoutSummary();
-  }
-});
-
-$$("[data-admin-tab]").forEach((button) => {
-  button.addEventListener("click", () => switchAdminTab(button.dataset.adminTab));
-});
-
-window.addEventListener("hashchange", () => safeRun(route));
-
+document.addEventListener("change",event => { if (event.target.matches(".cart-check")) syncCartSelection(); });
+$("#logoutBtn").addEventListener("click",logout);
+window.addEventListener("hashchange",() => safeRun(route));
+window.addEventListener("auth-expired",() => { clearAuth(); updateAuthUi(); location.hash = "#auth"; toast("로그인이 만료되었습니다. 다시 로그인해 주세요.",true); });
+installImageFallback();
 updateAuthUi();
-$("#apiModeLabel").textContent = apiBase || "same-origin";
-updateClock();
-setInterval(updateClock, 30000);
-safeRun(() => loadCurrentUser({ silent: true }));
-safeRun(loadCategories);
-safeRun(route);
+await safeRun(async () => {
+  if (storage.token) await loadCurrentUser();
+});
+updateAuthUi();
+await safeRun(route);
+
+$("#adminItemForm").elements.imageFile.addEventListener("change", event => {
+  if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+  const file = event.target.files[0];
+  imagePreviewUrl = file ? URL.createObjectURL(file) : null;
+  $("#adminImagePreview").src = imagePreviewUrl || getProductImage($("#adminItemForm").elements.itemId.value);
+});
+$("#retryItemImage").addEventListener("click", () => {
+  if (requireAdmin()) runInteraction($("#adminItemForm"),"adminItemForm",uploadAdminImage);
+});
+$("#deleteItemImage").addEventListener("click", () => {
+  if (!requireAdmin()) return;
+  runInteraction($("#adminItemForm"),"adminItemForm",async () => {
+    const id = $("#adminItemForm").elements.itemId.value;
+    if (!id) throw new Error("이미지를 삭제할 상품을 먼저 선택하세요.");
+    try {
+      await api(`/admin/item/${id}/image`,{method:"DELETE"});
+      clearImagePreview(); refreshProductImages(id);
+      $("#adminImageStatus").textContent = "이미지 연결이 해제되었습니다.";
+    } catch (error) { $("#adminImageStatus").textContent = error.message; throw error; }
+  });
+});
