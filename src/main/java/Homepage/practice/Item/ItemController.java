@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class ItemController {
     private final ItemService itemService;
+    private final ItemImageService itemImageService;
 
     @PostMapping("/admin/category/{categoryId}/item/createItem/")
     @Operation(summary = "상품 생성하기")
@@ -61,7 +62,9 @@ public class ItemController {
     @DeleteMapping("/admin/item/deleteItem/{itemId}")
     @Operation(summary = "상품 삭제하기")
     public ResponseEntity<GlobalApiResponse<?>> deleteItem(@PathVariable(name = "itemId") Long itemId) {
-        itemService.deleteItem(itemId);
+        // DB 삭제가 완료 되면 이미지도 삭제
+        String imageKey = itemService.deleteItem(itemId);
+        itemImageService.deleteUnusedImage(imageKey);
         return ResponseEntity.ok(GlobalApiResponse.success("상품 삭제 성공", null));
     }
 }

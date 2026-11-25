@@ -12,9 +12,18 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ItemRepository extends JpaRepository<Item, Long> {
+    /** 이미지 교체/삭제와 상품 삭제를 직렬화하여 같은 상품의 객체 키 변경 충돌을 막는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Item i where i.id = :id")
+    Optional<Item> findImageItemForUpdate(@Param("id") Long id);
+
+    /** 정리 대상 객체가 상품에 연결되어 있으면 OCI에서 삭제하지 않기 위한 참조 확인이다. */
+    boolean existsByImageKey(String imageKey);
+
     /** 전체 아이템 조회 */
     @Query("select new Homepage.practice.Item.DTO.ItemResponse(i.id, i.name, i.stock, i.itemPrice, i.avgStar) from Item i")
     Page<ItemResponse> findAllItem(Pageable pageable);

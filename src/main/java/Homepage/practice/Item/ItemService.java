@@ -104,9 +104,12 @@ public class ItemService {
             cacheNames = {"getItem", "getAllItem", "getItemsByCategory", "getReview", "getItemReview"},
             allEntries = true
     )
-    public void deleteItem(Long itemId) {
-        Item item = itemRepository.findById(itemId)
+    public String deleteItem(Long itemId) {
+        Item item = itemRepository.findImageItemForUpdate(itemId)
                 .orElseThrow(() -> new ItemNotFound("아이디에 해당하는 아이템이 없습니다."));
+        // DB 커밋이 성공한 뒤 반환된 키로 OCI 파일을 정리
+        String imageKey = item.getImageKey();
         itemRepository.delete(item);
+        return imageKey;
     }
 }

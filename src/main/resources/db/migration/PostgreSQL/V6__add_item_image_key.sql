@@ -1,0 +1,6 @@
+ALTER TABLE item ADD COLUMN image_key VARCHAR(255);
+
+CREATE TABLE item_image_cleanup (
+    object_key VARCHAR(255) PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -9,6 +9,7 @@ import Homepage.practice.OrderItem.OrderItem;
 import Homepage.practice.Review.Review;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,12 +19,17 @@ import java.util.List;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+// 변경된 필드만 UPDATE하여 상품 정보/재고 수정이 이전 이미지 키를 덮어쓰지 않게
+@DynamicUpdate
 public class Item {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) @Column(name = "item_id")
     private Long id;
     private String name;        // 상품명
     private int stock;          // 상품 재고
     private int itemPrice;      // 상품 가격
+    // 이미지 키
+    @Column(name = "image_key", length = 255)
+    private String imageKey;
     private float avgStar;      // 별점 평균
 
     /** 연관관계 */
@@ -81,6 +87,11 @@ public class Item {
             this.itemPrice = request.getItemPrice();
         }
         return this;
+    }
+
+    /** 이미지 연결/해제만 수행 */
+    public void changeImageKey(String imageKey) {
+        this.imageKey = imageKey;
     }
 
     /** 비즈니스 로직 */

@@ -68,7 +68,8 @@ public class UnitItem{
     void deleteItem_succes() {
         // given
         Item testItem = TestUnitInit.createItem(2L, testCategory);
-        given(itemRepository.findById(testItem.getId())).willReturn(Optional.of(testItem));
+        // 삭제도 이미지 교체와 동일한 상품 행 잠금을 사용한다.
+        given(itemRepository.findImageItemForUpdate(testItem.getId())).willReturn(Optional.of(testItem));
 
         // when
         itemService.deleteItem(testItem.getId());

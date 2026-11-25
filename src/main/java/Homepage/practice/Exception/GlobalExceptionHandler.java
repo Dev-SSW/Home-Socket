@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -67,6 +68,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<GlobalApiResponse<?>> handleDataAccessDown(DataAccessResourceFailureException ex) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(GlobalApiResponse.fail("현재 서비스 이용이 불가능합니다. 잠시 후 다시 시도해주세요.", "503"));
+    }
+
+    /** 이미지 오류 응답은 캐시하지 않아, 재등록이나 장애 복구 후 바로 다시 조회할 수 있게함 */
+    @ExceptionHandler(ImageFailure.class)
+    public ResponseEntity<GlobalApiResponse<?>> handleImageFailure(ImageFailure ex) {
+        return ResponseEntity.status(ex.getStatus()).header("Cache-Control", "no-store")
+                .body(GlobalApiResponse.fail(ex.getMessage(), "ITEM_IMAGE_ERROR"));
+    }
+
+    /** Multipart 파싱 중 크기 초과는 컨트롤러 진입 전에도 발생하므로 전역에서 처리 */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<GlobalApiResponse<?>> handleUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(GlobalApiResponse.fail("이미지는 최대 5MB입니다.", "IMAGE_TOO_LARGE"));
     }
 
     /** 500 - 그 외 모든 예외 */
