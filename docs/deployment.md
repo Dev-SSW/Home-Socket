@@ -4,7 +4,7 @@ Home-Socket은 Oracle Cloud 환경에서 애플리케이션 서버와 데이터�
 
 ## 배포 구조
 
-![Home-Socket Architecture](images/home-socket-architecture.png)
+![Home-Socket Architecture](images/home-socket-architecture.svg)
 
 ```text
 Client / Browser
@@ -50,6 +50,13 @@ ports:
 ```
 
 이 구성으로 외부 사용자는 Nginx를 통해서만 애플리케이션에 접근할 수 있습니다.
+
+
+## OCI Object Storage — 상품 이미지
+
+상품 이미지는 애플리케이션 서버 로컬 디스크가 아닌 **OCI Object Storage**에 저장합니다. Spring Boot 애플리케이션이 OCI SDK로 이미지 업로드·조회·삭제를 수행하며, PostgreSQL의 `item.image_key`에는 객체 키만 보관합니다.
+
+이미지 교체 시 새 파일 업로드 이후 DB 참조를 변경하고, DB 커밋 성공 후 이전 파일을 정리합니다. OCI 오브젝트 삭제 실패는 로그에 남겨 수동 정리가 필요한 상태로 관리합니다. 상세 API는 [API 문서](api.md)를 확인하세요.
 
 ## Nginx Reverse Proxy
 

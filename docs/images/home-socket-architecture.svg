@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1650" height="960" viewBox="0 0 1650 960">
+<defs>
+ <linearGradient id="head" x1="0" x2="1"><stop stop-color="#101e3a"/><stop offset="1" stop-color="#1b3458"/></linearGradient>
+ <linearGradient id="appgrad" x1="0" x2="1"><stop stop-color="#eaf5ff"/><stop offset="1" stop-color="#f8fbff"/></linearGradient>
+ <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4777b3"/></marker>
+ <filter id="shadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#14233c" flood-opacity="0.09"/></filter>
+ </defs>
+<rect x="0" y="0" width="1650" height="960" rx="0" fill="#f4f7fb" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="0" y="0" width="1650" height="140" rx="0" fill="url(#head)" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="55" y="34" width="7" height="70" rx="3" fill="#64c6fa" stroke="none" stroke-width="0" opacity="1"/>
+<text x="83" y="71" fill="#ffffff" font-family="Noto Sans CJK KR" font-size="40" font-weight="700" text-anchor="start">Home-Socket</text>
+<text x="85" y="106" fill="#bfd1e9" font-family="Noto Sans CJK KR" font-size="16" font-weight="500" text-anchor="start">SYSTEM ARCHITECTURE   ·   OCI / SPRING BOOT / EVENT-DRIVEN NOTIFICATIONS</text>
+<rect x="1325" y="48" width="263" height="42" rx="21" fill="#2b4871" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1456" y="77" fill="#ecf5ff" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="middle">현재 코드·운영 문서 기준</text>
+<rect x="316" y="180" width="902" height="553" rx="24" fill="#eff7ff" stroke="#b9d4ef" stroke-width="2" opacity="1"/>
+<rect x="316" y="180" width="902" height="57" rx="24" fill="#d8eafb" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="316" y="210" width="902" height="27" rx="0" fill="#d8eafb" stroke="none" stroke-width="0" opacity="1"/>
+<text x="352" y="218" fill="#25496e" font-family="Noto Sans CJK KR" font-size="21" font-weight="700" text-anchor="start">OCI COMPUTE · APP SERVER</text>
+<text x="1166" y="218" fill="#486784" font-family="Noto Sans CJK KR" font-size="17" font-weight="500" text-anchor="end">Docker Compose</text>
+<rect x="1240" y="180" width="351" height="244" rx="24" fill="#fff" stroke="#d6e1ec" stroke-width="2" opacity="1"/>
+<rect x="1240" y="180" width="351" height="57" rx="24" fill="#eaf1f8" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="1240" y="209" width="351" height="28" rx="0" fill="#eaf1f8" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1270" y="216" fill="#244465" font-family="Noto Sans CJK KR" font-size="19" font-weight="700" text-anchor="start">OCI COMPUTE · DB SERVER</text>
+<rect x="1240" y="450" width="351" height="283" rx="24" fill="#fff" stroke="#d6e1ec" stroke-width="2" opacity="1"/>
+<rect x="1240" y="450" width="351" height="57" rx="24" fill="#eef6f3" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="1240" y="479" width="351" height="28" rx="0" fill="#eef6f3" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1270" y="485" fill="#226854" font-family="Noto Sans CJK KR" font-size="19" font-weight="700" text-anchor="start">OCI OBJECT STORAGE</text>
+<rect x="51" y="300" width="226" height="157" rx="22" fill="#fff" stroke="#d6e1ec" stroke-width="2" opacity="1"/>
+<g transform="translate(147,325)" stroke="#4b85bd" stroke-width="3" fill="none"><rect x="-27" y="0" width="54" height="40" rx="5"/><path d="M-20 47h40M0 40v7"/></g>
+<text x="164" y="408" fill="#182f4d" font-family="Noto Sans CJK KR" font-size="22" font-weight="700" text-anchor="middle">Client / Browser</text>
+<text x="164" y="435" fill="#688098" font-family="Noto Sans CJK KR" font-size="16" font-weight="400" text-anchor="middle">Web / REST · STOMP</text>
+<text x="52" y="284" fill="#7890a7" font-family="Noto Sans CJK KR" font-size="15" font-weight="700" text-anchor="start">PUBLIC INTERNET</text>
+<rect x="357" y="294" width="223" height="163" rx="20" fill="#fff" stroke="#a7bfda" stroke-width="2" opacity="1"/>
+<rect x="376" y="313" width="45" height="45" rx="12" fill="#e7f0fc" stroke="none" stroke-width="0" opacity="1"/>
+<g transform="translate(398,337)" stroke="#3878bc" stroke-width="3" fill="none"><path d="M-14 0h28M-10 -10h20M-10 10h20"/></g>
+<text x="433" y="344" fill="#1a3554" font-family="Noto Sans CJK KR" font-size="24" font-weight="700" text-anchor="start">Nginx</text>
+<text x="377" y="389" fill="#315f8a" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="start">Reverse Proxy</text>
+<text x="377" y="418" fill="#617d98" font-family="Noto Sans CJK KR" font-size="15" font-weight="400" text-anchor="start">HTTPS · TLS termination</text>
+<text x="377" y="442" fill="#617d98" font-family="Noto Sans CJK KR" font-size="15" font-weight="400" text-anchor="start">WebSocket Upgrade</text>
+<rect x="627" y="278" width="305" height="208" rx="20" fill="#fff" stroke="#93b8df" stroke-width="2" opacity="1"/>
+<rect x="649" y="298" width="55" height="54" rx="14" fill="#e3f0ff" stroke="none" stroke-width="0" opacity="1"/>
+<text x="676" y="336" fill="#347cc7" font-family="Noto Sans CJK KR" font-size="21" font-weight="700" text-anchor="middle">SB</text>
+<text x="721" y="321" fill="#143556" font-family="Noto Sans CJK KR" font-size="24" font-weight="700" text-anchor="start">Spring Boot</text>
+<text x="722" y="347" fill="#68849e" font-family="Noto Sans CJK KR" font-size="17" font-weight="400" text-anchor="start">Java 21 · 3.5.4</text>
+<path d="M 651,370 L 910,370" fill="none" stroke="#d8e4f2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="653" y="398" fill="#385d7d" font-family="Noto Sans CJK KR" font-size="17" font-weight="500" text-anchor="start">REST API  ·  Spring Security  ·  JPA</text>
+<text x="653" y="430" fill="#385d7d" font-family="Noto Sans CJK KR" font-size="17" font-weight="500" text-anchor="start">Order / Payment  ·  Kafka Consumer</text>
+<text x="653" y="460" fill="#385d7d" font-family="Noto Sans CJK KR" font-size="17" font-weight="500" text-anchor="start">WebSocket / STOMP Notification</text>
+<rect x="659" y="557" width="233" height="113" rx="20" fill="#fff" stroke="#cadceb" stroke-width="2" opacity="1"/>
+<rect x="678" y="573" width="39" height="38" rx="11" fill="#fce8e7" stroke="none" stroke-width="0" opacity="1"/>
+<text x="697" y="600" fill="#be544b" font-family="Noto Sans CJK KR" font-size="21" font-weight="700" text-anchor="middle">R</text>
+<text x="730" y="593" fill="#263c59" font-family="Noto Sans CJK KR" font-size="22" font-weight="700" text-anchor="start">Redis</text>
+<text x="681" y="633" fill="#5d7790" font-family="Noto Sans CJK KR" font-size="17" font-weight="400" text-anchor="start">Read API cache</text>
+<text x="681" y="655" fill="#7990a5" font-family="Noto Sans CJK KR" font-size="15" font-weight="400" text-anchor="start">Cache eviction</text>
+<rect x="941" y="557" width="239" height="113" rx="20" fill="#fff" stroke="#cadceb" stroke-width="2" opacity="1"/>
+<rect x="958" y="573" width="39" height="38" rx="11" fill="#eee8fb" stroke="none" stroke-width="0" opacity="1"/>
+<text x="977" y="600" fill="#7651bd" font-family="Noto Sans CJK KR" font-size="21" font-weight="700" text-anchor="middle">K</text>
+<text x="1010" y="593" fill="#263c59" font-family="Noto Sans CJK KR" font-size="22" font-weight="700" text-anchor="start">Kafka</text>
+<text x="963" y="633" fill="#5d7790" font-family="Noto Sans CJK KR" font-size="18" font-weight="400" text-anchor="start">order.paid</text>
+<text x="963" y="655" fill="#7990a5" font-family="Noto Sans CJK KR" font-size="15" font-weight="400" text-anchor="start">Publish / Consume</text>
+<rect x="1272" y="260" width="287" height="122" rx="17" fill="#f9fcff" stroke="#c4d4e5" stroke-width="1.5" opacity="1"/>
+<rect x="1291" y="279" width="48" height="48" rx="12" fill="#e0eaf5" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1315" y="312" fill="#497497" font-family="Noto Sans CJK KR" font-size="17" font-weight="700" text-anchor="middle">DB</text>
+<text x="1351" y="296" fill="#1b3554" font-family="Noto Sans CJK KR" font-size="23" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="1352" y="322" fill="#688098" font-family="Noto Sans CJK KR" font-size="16" font-weight="400" text-anchor="start">Flyway V1–V6</text>
+<text x="1292" y="358" fill="#607b95" font-family="Noto Sans CJK KR" font-size="15" font-weight="400" text-anchor="start">Separate VM · private network</text>
+<rect x="1272" y="530" width="287" height="139" rx="17" fill="#f8fffc" stroke="#c5dfd7" stroke-width="1.5" opacity="1"/>
+<rect x="1291" y="548" width="48" height="48" rx="12" fill="#e0f3eb" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1315" y="580" fill="#268969" font-family="Noto Sans CJK KR" font-size="17" font-weight="700" text-anchor="middle">OS</text>
+<text x="1351" y="568" fill="#184d3e" font-family="Noto Sans CJK KR" font-size="22" font-weight="700" text-anchor="start">Object Storage</text>
+<text x="1352" y="592" fill="#4b8a74" font-family="Noto Sans CJK KR" font-size="16" font-weight="400" text-anchor="start">Product images</text>
+<text x="1292" y="627" fill="#5c8376" font-family="Noto Sans CJK KR" font-size="16" font-weight="400" text-anchor="start">Object key stored in DB</text>
+<text x="1292" y="649" fill="#769489" font-family="Noto Sans CJK KR" font-size="14" font-weight="400" text-anchor="start">Upload / Read / Delete (SDK)</text>
+<path d="M 277,383 L 357,383" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="273" y="337" width="85" height="29" rx="9" fill="#e6f3ff" stroke="none" stroke-width="0" opacity="1"/>
+<text x="316" y="358" fill="#356f9f" font-family="Noto Sans CJK KR" font-size="14" font-weight="600" text-anchor="middle">HTTPS 443</text>
+<path d="M 580,383 L 627,383" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<text x="603" y="368" fill="#43739f" font-family="Noto Sans CJK KR" font-size="14" font-weight="500" text-anchor="middle">8081</text>
+<path d="M 932,337 L 1240,337 L 1272,337" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="991" y="294" width="204" height="26" rx="9" fill="#e5eff9" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1093" y="313" fill="#376b99" font-family="Noto Sans CJK KR" font-size="14" font-weight="600" text-anchor="middle">JPA · Private IP</text>
+<path d="M 777,486 L 777,557" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="787" y="503" width="104" height="30" rx="9" fill="#e6f0f9" stroke="none" stroke-width="0" opacity="1"/>
+<text x="839" y="524" fill="#3c709c" font-family="Noto Sans CJK KR" font-size="14" font-weight="600" text-anchor="middle">Spring Cache</text>
+<path d="M 880,486 L 880,517 L 1060,517 L 1060,557" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<text x="994" y="510" fill="#4978a6" font-family="Noto Sans CJK KR" font-size="14" font-weight="600" text-anchor="middle">afterCommit</text>
+<path d="M 932,443 L 1202,443 L 1202,601 L 1272,601" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1030" y="412" width="154" height="26" rx="9" fill="#e5eff9" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1107" y="431" fill="#376b99" font-family="Noto Sans CJK KR" font-size="14" font-weight="600" text-anchor="middle">OCI SDK</text>
+<rect x="51" y="766" width="1540" height="157" rx="22" fill="#fff" stroke="#dbe5ee" stroke-width="1.5" opacity="1"/>
+<text x="75" y="802" fill="#1c3c60" font-family="Noto Sans CJK KR" font-size="22" font-weight="700" text-anchor="start">PAYMENT → NOTIFICATION    |    이벤트 처리 흐름</text>
+<rect x="77" y="832" width="270" height="62" rx="13" fill="#f2f7fc" stroke="#dfebf4" stroke-width="1.2" opacity="1"/>
+<rect x="90" y="845" width="34" height="33" rx="10" fill="#dceafa" stroke="none" stroke-width="0" opacity="1"/>
+<text x="107" y="867" fill="#3570a7" font-family="Noto Sans CJK KR" font-size="14" font-weight="700" text-anchor="middle">01</text>
+<text x="138" y="870" fill="#244c71" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="start">Mock 결제 승인</text>
+<path d="M 350,862 L 375,862" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="383" y="832" width="270" height="62" rx="13" fill="#f2f7fc" stroke="#dfebf4" stroke-width="1.2" opacity="1"/>
+<rect x="396" y="845" width="34" height="33" rx="10" fill="#dceafa" stroke="none" stroke-width="0" opacity="1"/>
+<text x="413" y="867" fill="#3570a7" font-family="Noto Sans CJK KR" font-size="14" font-weight="700" text-anchor="middle">02</text>
+<text x="444" y="870" fill="#244c71" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="start">DB 트랜잭션 커밋</text>
+<path d="M 656,862 L 681,862" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="689" y="832" width="270" height="62" rx="13" fill="#f2f7fc" stroke="#dfebf4" stroke-width="1.2" opacity="1"/>
+<rect x="702" y="845" width="34" height="33" rx="10" fill="#dceafa" stroke="none" stroke-width="0" opacity="1"/>
+<text x="719" y="867" fill="#3570a7" font-family="Noto Sans CJK KR" font-size="14" font-weight="700" text-anchor="middle">03</text>
+<text x="750" y="870" fill="#244c71" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="start">Kafka 이벤트 발행</text>
+<path d="M 962,862 L 987,862" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="995" y="832" width="270" height="62" rx="13" fill="#f2f7fc" stroke="#dfebf4" stroke-width="1.2" opacity="1"/>
+<rect x="1008" y="845" width="34" height="33" rx="10" fill="#dceafa" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1025" y="867" fill="#3570a7" font-family="Noto Sans CJK KR" font-size="14" font-weight="700" text-anchor="middle">04</text>
+<text x="1056" y="870" fill="#244c71" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="start">알림 DB 저장</text>
+<path d="M 1268,862 L 1293,862" fill="none" stroke="#4777b3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<rect x="1301" y="832" width="270" height="62" rx="13" fill="#f2f7fc" stroke="#dfebf4" stroke-width="1.2" opacity="1"/>
+<rect x="1314" y="845" width="34" height="33" rx="10" fill="#dceafa" stroke="none" stroke-width="0" opacity="1"/>
+<text x="1331" y="867" fill="#3570a7" font-family="Noto Sans CJK KR" font-size="14" font-weight="700" text-anchor="middle">05</text>
+<text x="1362" y="870" fill="#244c71" font-family="Noto Sans CJK KR" font-size="18" font-weight="600" text-anchor="start">STOMP 알림 전송</text>
+<text x="1588" y="947" fill="#788da5" font-family="Noto Sans CJK KR" font-size="14" font-weight="400" text-anchor="end">Docs-ready · vector source (SVG)</text>
+</svg>

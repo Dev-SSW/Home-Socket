@@ -1,282 +1,104 @@
 # Home-Socket
 
-> 기존 쇼핑몰 백엔드 프로젝트를 리팩토링하고, 캐싱·이벤트 처리·배포 자동화·운영 보안을 추가한 Spring Boot 기반 쇼핑몰 백엔드 프로젝트입니다.
+> Hi-Coding 팀 프로젝트에서 경험한 쇼핑몰 백엔드의 성능·운영 과제를 바탕으로, 데이터 정합성, 조회 성능, 이벤트 처리 및 배포 구조를 개선한 개인 프로젝트입니다.
 
-Home-Socket은 회원, 상품/카테고리, 장바구니, 주문, 결제, 배송, 쿠폰, 리뷰 기능을 제공하는 쇼핑몰 백엔드입니다. 기존 프로젝트에서 경험한 배포 및 운영상의 한계를 개선하기 위해 PostgreSQL, Redis, Kafka, WebSocket, GitHub Actions, Oracle Cloud, Nginx, HTTPS, Fail2Ban을 적용했습니다.
+**Java / Spring Boot 기반 이커머스 백엔드** · 개인 프로젝트 · 성능 측정 및 운영 환경 개선
 
-결제 완료 시 `order.paid` Kafka 이벤트를 발행하고, Consumer가 사용자/관리자 알림을 저장한 뒤 WebSocket/STOMP로 실시간 알림을 전달합니다. 카테고리·상품·리뷰 조회 API에는 Redis 캐시를 적용했고, Flyway 마이그레이션으로 스키마와 인덱스를 관리합니다.
+## 프로젝트 소개
 
----
+Hi-Coding에서 쇼핑몰 기능을 구현하고 서버를 운영하며 조회 쿼리와 배포·장애 대응의 중요성을 경험했습니다. Home-Socket에서는 기존 커머스 도메인을 다시 구성하고, Redis 캐시와 데이터베이스 인덱스를 비교할 수 있는 테스트 환경, 동시 주문을 고려한 정합성 제어, 결제 완료 알림 및 독립적인 배포 인프라를 구현했습니다.
 
-## 목차
-
-- [주요 기능](#주요-기능)
-- [기술 스택](#기술-스택)
-- [아키텍처](#아키텍처)
-- [Database Schema](#database-schema)
-- [주요 구현 내용](#주요-구현-내용)
-- [성능 개선](#성능-개선)
-- [배포 및 운영](#배포-및-운영)
-- [CI/CD](#cicd)
-- [프로젝트 구조](#프로젝트-구조)
-- [로컬 실행](#로컬-실행)
-- [환경 변수](#환경-변수)
-- [API 문서](#api-문서)
-- [관련 문서](#관련-문서)
-
----
+회원·상품·카테고리·장바구니·주문·쿠폰·배송·리뷰를 다루며, 결제는 실제 PG 연동이 아닌 **Mock 결제**로 처리합니다. 웹 화면도 제공하지만 프로젝트의 주요 개발 범위는 백엔드와 인프라입니다.
 
 ## 주요 기능
 
-### 인증/인가
-
-- JWT 기반 회원가입, 로그인, 토큰 재발급
-- Google/Naver OAuth2 로그인
-- `ROLE_USER`, `ROLE_ADMIN` 기반 API 권한 분리
-- Spring Security 기반 401/403 공통 JSON 응답 처리
-
-### 쇼핑몰 도메인
-
-- 카테고리 계층 조회
-- 상품 등록, 수정, 삭제, 조회
-- 장바구니 상품 추가, 수량 변경, 선택 삭제, 전체 비우기
-- 장바구니 기반 주문 생성
-- 재고 차감, 쿠폰 사용, 주문 취소
-- Mock 결제 승인 및 결제 성공/실패 상태 관리
-- 배송 상태 관리
-- 리뷰 생성, 수정, 삭제, 조회
-
-### 캐싱/이벤트/알림
-
-- Redis 기반 카테고리, 상품, 리뷰 조회 캐싱
-- 상품/카테고리/리뷰/주문 변경 시 관련 캐시 무효화
-- 결제 완료 후 트랜잭션 커밋 이후 Kafka 이벤트 발행
-- `order.paid` 이벤트 Consumer에서 알림 저장
-- 사용자/관리자 대상 WebSocket 실시간 알림 전송
-- 이벤트 중복 처리를 막기 위한 `dedup_key` 적용
-
-### 운영/배포
-
-- Oracle Cloud 인스턴스 2대 구성: App 서버와 DB 서버 분리
-- Nginx Reverse Proxy 및 HTTPS 적용
-- Spring Boot app은 `127.0.0.1:8081`에만 바인딩하여 직접 외부 노출 방지
-- PostgreSQL은 private network에서만 접근
-- GitHub Actions 기반 CI/CD
-- 배포 후 health check 및 실패 시 rollback
-- Fail2Ban, SSH key-only, iptables, OCI Security List 기반 기본 보안 구성
-
----
+| 구분 | 구현 기능 |
+| --- | --- |
+| 회원·인증 | JWT 로그인 및 토큰 재발급, Google/Naver OAuth2, 사용자·관리자 권한 |
+| 상품·주문 | 계층형 카테고리, 상품 CRUD/조회, 장바구니, 주문 생성·취소 |
+| 결제·배송 | Mock 결제 승인, 쿠폰 적용, 재고 차감, 배송 상태 관리 |
+| 조회·알림 | Redis 캐시, Kafka 결제 완료 이벤트, WebSocket/STOMP 알림 |
+| 상품 이미지 | OCI Object Storage에 이미지 저장, 교체·삭제 및 조회 API |
 
 ## 기술 스택
 
-| 분류 | 기술 |
-|---|---|
-| Language | Java 21 |
-| Framework | Spring Boot 3.5.4 |
-| Build | Gradle 8.14.3 Wrapper |
-| Security | Spring Security, JWT, OAuth2 Client |
-| Database | PostgreSQL |
-| ORM / Migration | Spring Data JPA, Hibernate, Flyway |
-| Cache | Redis, Spring Cache |
-| Messaging | Kafka, Spring Kafka |
-| Realtime | Spring WebSocket, STOMP |
-| API Docs | springdoc-openapi, Swagger UI |
-| Test | JUnit 5, Spring Security Test, Spring Kafka Test |
-| Performance Test | k6, Node.js 분석 스크립트 |
-| Infra | Oracle Cloud, Docker, Docker Compose, Nginx |
-| CI/CD | GitHub Actions |
-| Security / Ops | HTTPS, Fail2Ban, SSH key-only, iptables |
+| 영역 | 기술 |
+| --- | --- |
+| Backend | Java 21, Spring Boot 3.5.4, Spring Security, Spring Data JPA |
+| Database | PostgreSQL, Flyway |
+| Cache / Event | Redis, Kafka, WebSocket/STOMP |
+| Infra / Storage | Oracle Cloud, OCI Object Storage, Docker Compose, Nginx |
+| CI/CD / Test | GitHub Actions, JUnit 5, k6 |
+| API Documentation | Swagger / OpenAPI |
 
----
+## 시스템 아키텍처
 
-## 아키텍처
+![Home-Socket 시스템 아키텍처](docs/images/home-socket-architecture.svg)
 
-![Home-Socket Architecture](docs/images/home-socket-architecture.png)
+OCI의 애플리케이션 서버와 PostgreSQL 서버를 분리했습니다. 외부 요청은 Nginx를 통해 Spring Boot로 전달하며, Redis와 Kafka는 앱 서버에서 Docker Compose로 함께 운영합니다. 상품 이미지는 Object Storage에 저장하고 DB에는 객체 키를 보관합니다.
 
-운영 환경에서는 외부 요청이 반드시 Nginx를 통해 들어오도록 구성했습니다. Spring Boot app은 `127.0.0.1:8081`에만 바인딩되어 외부에서 직접 접근할 수 없고, Redis/Kafka/PostgreSQL도 외부에 직접 노출하지 않습니다.
+[배포 및 운영 구성](docs/deployment.md)
 
-자세한 배포 구조는 [docs/deployment.md](docs/deployment.md)를 참고하세요.
+## 주요 구현과 설계
 
----
+**동시 주문 정합성.** 재고·장바구니·발급 쿠폰처럼 동시에 변경될 수 있는 데이터에는 비관적 락을 적용했습니다. 중복 생성 가능성이 있는 데이터는 DB Unique 제약으로도 보호합니다. 발생한 장애의 사후 조치가 아니라, 동시 요청에서 발생할 수 있는 문제를 예방하기 위한 설계입니다.
 
-## Database Schema
+**조회 성능과 캐시.** 상품·카테고리·리뷰의 반복 조회에는 Redis 캐시를 적용하고, 변경 API에서 관련 캐시를 무효화했습니다. DTO Projection, 페이징, EntityGraph/Fetch Join 등을 적용하고 인덱스와 캐시 적용 여부를 k6로 비교했습니다.
 
-![Home-Socket Database Schema](docs/images/home-socket-erd.png)
+**결제 완료 이벤트.** Mock 결제 승인 후 DB 트랜잭션이 커밋되면 Kafka의 `order.paid` 이벤트를 발행합니다. Consumer에서 사용자·관리자 알림을 저장하고 WebSocket으로 전송하며, `dedup_key` Unique 제약으로 같은 이벤트의 알림 중복 저장을 방지합니다.
 
-가독성을 위해 관계선은 생략하고, 주요 테이블과 PK/FK 컬럼 중심으로 정리했습니다. 테이블 간 관계는 각 테이블의 FK 컬럼을 기준으로 구성됩니다.
+**상품 이미지 관리.** OCI Object Storage에 파일을 업로드하고 상품의 `image_key`를 갱신합니다. 이미지 교체 시 DB 커밋 후 이전 객체를 삭제하도록 구현했습니다.
 
-### 주요 관계
+## 성능 검증
 
-- `user`는 `address`, `cart`, `orders`, `review`, `coupon_publish`, `notification`과 연결됩니다.
-- `category`는 `parent_id`를 통해 self-reference 구조를 가지며, 하위 카테고리를 표현합니다.
-- `category`는 여러 `item`을 가질 수 있습니다.
-- `cart`는 여러 `cart_item`을 가지며, `cart_item`은 `item`을 참조합니다.
-- `orders`는 여러 `order_item`을 가지며, `payment`, `delivery`, `notification`과 연결됩니다.
-- `coupon`은 `coupon_publish`를 통해 사용자에게 발급되고, 주문 시 `orders`에서 참조됩니다.
+프로젝트의 [성능 테스트 문서](docs/performance.md)에 기록된 주요 Read/Write 시나리오의 p95 비교 결과입니다.
 
----
+| 측정 범위 | 변경 전 p95 | 변경 후 p95 | 변화 |
+| --- | ---: | ---: | ---: |
+| Read 전체 | 21.49ms | 19.33ms | 약 10.0% 감소 |
+| Write 전체 | 125.19ms | 73.77ms | 약 41.1% 감소 |
 
-## 주요 구현 내용
+위 수치는 테스트 시나리오 집계 결과입니다. 개별 API에서는 개선과 회귀가 함께 나타났으며, 모든 요청에서 같은 비율의 성능 향상을 의미하지 않습니다.
 
-### 1. 주문/결제 트랜잭션과 이벤트 분리
+## 데이터 모델
 
-주문 생성 시 장바구니 상품, 상품 재고, 발급 쿠폰에 lock을 적용하여 동시 주문 상황에서 재고와 쿠폰 상태가 꼬이지 않도록 했습니다.
+Flyway V1~V6으로 주요 스키마와 인덱스를 관리합니다. 주문·결제·재고·회원·쿠폰·알림 관계와 이미지 저장을 위한 `image_key`를 포함합니다.
 
-결제 승인 후에는 주문과 결제 상태를 DB에 반영한 뒤, 트랜잭션 커밋 이후 `order.paid` Kafka 이벤트를 발행합니다.
+<details>
+<summary><b>주요 ERD 펼쳐 보기</b></summary>
 
-```text
-주문 생성
-→ 재고 차감 / 쿠폰 사용
-→ 결제 승인
-→ 주문 PAID, 결제 APPROVED
-→ Transaction Commit
-→ order.paid Kafka event 발행
-→ 알림 저장 및 WebSocket 전송
-```
+![Home-Socket ERD](docs/images/home-socket-erd.svg)
 
-### 2. Kafka 기반 결제 완료 이벤트 처리
+</details>
 
-`OrderEventPublisher`는 트랜잭션이 성공적으로 commit된 이후 Kafka에 이벤트를 발행합니다. Consumer는 `order.paid` 이벤트를 수신해 사용자 알림과 관리자 알림을 생성합니다.
+## CI/CD 및 운영
 
-중복 이벤트 처리를 방지하기 위해 알림 테이블에 `dedup_key` unique 제약을 두었습니다.
+Pull Request에서는 Java 21 기반 Gradle 빌드만 수행하고, `main`에 Push되면 JAR를 OCI App 서버로 전송합니다. 서버에서 이전 JAR를 백업하고 앱 컨테이너를 재생성한 뒤 `/v3/api-docs`의 HTTP 응답을 확인합니다. 확인에 실패하면 백업된 JAR로 복구를 시도합니다.
 
-### 3. Redis 캐싱
+<details>
+<summary><b>CI/CD 파이프라인 펼쳐 보기</b></summary>
 
-조회 빈도가 높은 카테고리, 상품, 리뷰 API에 Redis Cache를 적용했습니다. cache name별 TTL을 다르게 설정해 데이터 특성에 맞게 캐시 유지 시간을 조정했습니다.
+![Home-Socket CI/CD](docs/images/home-socket-ci-cd.svg)
 
-| Cache | TTL |
-|---|---:|
-| `getRootCategory` | 12시간 |
-| `getChildCategory` | 12시간 |
-| `getItem` | 3분 |
-| `getAllItem` | 1분 |
-| `getItemsByCategory` | 1분 |
-| `getReview` | 3분 |
-| `getItemReview` | 3분 |
+</details>
 
-### 4. WebSocket 실시간 알림
+현재 GitHub Actions의 빌드 명령은 `bootJar -x test`이며, **자동 테스트 실행은 배포 조건에 포함되어 있지 않습니다.** [CI/CD 상세 문서](docs/ci-cd.md)
 
-STOMP endpoint를 통해 클라이언트가 접속하고, JWT를 STOMP header에 전달하여 인증합니다.
+## 트러블슈팅 및 남은 개선 과제
 
-| Destination | 설명 |
-|---|---|
-| `/user/queue/notifications` | 사용자 개인 알림 |
-| `/user/queue/admin-notifications` | 관리자 알림 |
+| 사례 | 대응 및 현재 상태 |
+| --- | --- |
+| JWT 인증 중 중복 DB 조회 | 이미 조회한 사용자 정보를 재사용해 요청당 조회를 최대 3회에서 2회로 축소 |
+| Redis 직렬화 문제 | 페이지·리스트 조회 결과를 전용 응답 DTO로 감싸 캐싱 |
+| 인덱스 비교 환경 구성 | 동일 조건의 성능 비교를 위해 PostgreSQL과 Flyway 기반으로 전환 |
+| Kafka 발행 실패 가능성 | DB 커밋 후 발행 실패 시 자동 재처리 보장이 없어 Outbox 등 보완 필요 |
 
-### 5. Flyway 기반 DB 마이그레이션
+신규 기능 확장보다는 **CI 테스트 실행, 동시성·캐시 정합성 검증, 이벤트 재처리와 복구 과정 검증**을 향후 개선 대상으로 두고 있습니다.
 
-PostgreSQL schema는 Flyway migration으로 관리합니다.
+## 상세 문서
 
-| Version | 내용 |
-|---|---|
-| `V1` | 회원, 카테고리, 상품, 쿠폰, 주문, 장바구니, 배송지, 배송, 리뷰 기본 테이블 |
-| `V2` | 쿠폰 발급/장바구니 아이템 중복 방지 unique index |
-| `V3` | 조회/주문 성능 개선용 index |
-| `V4` | 주문 상태 및 payment 테이블 |
-| `V5` | notification 테이블 |
-
----
-
-## 성능 개선
-
-k6를 이용해 주요 read/write API를 대상으로 성능 테스트를 진행했습니다. 테스트 결과는 `tests/reports/summary.md`에 정리되어 있습니다.
-
-대표 결과는 다음과 같습니다.
-
-| Suite | Before p95 | After p95 | 변화 |
-|---|---:|---:|---:|
-| read 전체 | 21.49ms | 19.33ms | 약 10.03% 개선 |
-| write 전체 | 125.19ms | 73.77ms | 약 41.07% 개선 |
-
-단, endpoint별 결과에는 개선과 회귀가 함께 존재하므로 전체 평균만으로 판단하지 않고, API별 p95를 함께 비교했습니다. 자세한 내용은 [docs/performance.md](docs/performance.md)를 참고하세요.
-
----
-
-## 배포 및 운영
-
-현재 배포 구조는 다음 기준으로 구성했습니다.
-
-| 항목 | 구성 |
-|---|---|
-| Cloud | Oracle Cloud |
-| App Server | Spring Boot, Nginx, Redis, Kafka, Docker Compose |
-| DB Server | PostgreSQL |
-| Domain | `https://leoan.p-e.kr` |
-| Reverse Proxy | Nginx |
-| HTTPS | Let's Encrypt / Certbot |
-| App Port | `127.0.0.1:8081` |
-| DB 접근 | App Server private IP에서만 PostgreSQL 접근 |
-| 보안 | SSH key-only, Fail2Ban, OCI Security List, iptables |
-
-운영 서버 관련 상세 명령과 구조는 [docs/deployment.md](docs/deployment.md)에 분리했습니다.
-
----
-
-## CI/CD
-
-![Home-Socket CI/CD](docs/images/home-socket-ci-cd.png)
-
-GitHub Actions를 이용해 main 브랜치 push 시 자동 배포되도록 구성했습니다.
-
-```text
-main push
-→ Gradle bootJar
-→ JAR artifact 생성
-→ SSH/SCP로 OCI App Server에 업로드
-→ Docker Compose로 app 컨테이너 재생성
-→ /v3/api-docs health check
-→ 실패 시 이전 JAR로 rollback
-```
-
-CI/CD 상세 내용은 [docs/ci-cd.md](docs/ci-cd.md)를 참고하세요.
-
----
-
-## 프로젝트 구조
-
-```text
-src/main/java/Homepage/practice
-├── Address           # 배송지
-├── Cart, CartItem    # 장바구니
-├── Category          # 카테고리 계층
-├── Common            # 공통 DTO
-├── Config            # Security, Swagger, Redis, Kafka, WebSocket 설정
-├── Coupon            # 쿠폰 원본
-├── CouponPublish     # 사용자 발급 쿠폰과 스케줄러
-├── Delivery          # 배송 상태
-├── Event             # 주문/결제 Kafka 이벤트
-├── Exception         # 전역 응답/예외 처리
-├── Item              # 상품
-├── Notification      # 알림 저장/실시간 전송
-├── Order, OrderItem  # 주문
-├── Payment           # Mock 결제 게이트웨이
-├── Performance       # 성능 테스트 데이터 생성
-├── Review            # 리뷰
-└── User              # 인증, JWT, OAuth, 사용자
-```
-
----
-
-## API 문서
-
-긴 API 목록은 README 본문에서 분리했습니다.
-
-- [API 목록 보기](docs/api.md)
-
----
-
-## 관련 문서
-
-- [API 목록](docs/api.md)
-- [배포 및 운영 정리](docs/deployment.md)
-- [CI/CD 정리](docs/ci-cd.md)
-- [성능 테스트 정리](docs/performance.md)
+- [주요 API](docs/api.md)
+- [성능 측정 및 쿼리 최적화](docs/performance.md)
 - [트러블슈팅](docs/troubleshooting.md)
-
----
-
-## 참고 사항
-
-- `.env`, private key, 인증서, 운영 비밀번호는 절대 커밋하지 않습니다.
-- 현재 Dockerfile은 루트의 `practice-0.0.1-SNAPSHOT.jar`를 복사하는 구조입니다.
-- 운영 배포에서는 Nginx가 외부 진입점이며, Spring Boot app은 외부에 직접 노출하지 않습니다.
+- [배포 인프라 및 운영](docs/deployment.md)
+- [CI/CD 파이프라인](docs/ci-cd.md)
