@@ -4,7 +4,7 @@ Home-Socket은 Oracle Cloud 환경에서 애플리케이션 서버와 데이터�
 
 ## 배포 구조
 
-![Home-Socket Architecture](images/home-socket-architecture.png)
+![Home-Socket Architecture](images/home-socket-architecture.svg)
 
 ```text
 Client / Browser
@@ -15,14 +15,24 @@ Client / Browser
 → PostgreSQL DB Server
 ```
 
-Redis, Kafka는 애플리케이션 서버 내부에서 Docker Compose 기반으로 함께 운영했습니다.
+Redis와 Kafka는 애플리케이션 서버에서 Spring Boot와 함께 Docker Compose로 운영하지만, **캐시 조회와 결제 알림은 서로 다른 흐름**입니다. Kafka가 Redis 또는 WebSocket에 직접 연결되는 구조는 아닙니다.
 
 ```text
-Spring Boot App
-↔ Redis Cache
-↔ Kafka Broker
-↔ WebSocket / STOMP Notification
+[상품·카테고리·리뷰 조회]
+Client → Nginx → Spring Boot ↔ Redis (조회 캐시)
+                              ↘ PostgreSQL (원본 데이터, 별도 DB 서버)
+
+[결제 완료 알림]
+Spring Boot (결제 트랜잭션 커밋)
+  → Kafka (order.paid 이벤트)
+  → Spring Boot Consumer (알림 저장)
+  → PostgreSQL (알림 데이터 저장)
+
+Spring Boot Consumer (알림 저장 커밋 후)
+  → WebSocket/STOMP → Nginx → Client (실시간 알림)
 ```
+
+상품 이미지 등록·조회는 Spring Boot에서 OCI SDK를 통해 Object Storage에 접근합니다.
 
 ## 서버 구성
 
@@ -50,6 +60,13 @@ ports:
 ```
 
 이 구성으로 외부 사용자는 Nginx를 통해서만 애플리케이션에 접근할 수 있습니다.
+
+
+## OCI Object Storage — 상품 이미지
+
+상품 이미지는 애플리케이션 서버 로컬 디스크가 아닌 **OCI Object Storage**에 저장합니다. Spring Boot 애플리케이션이 OCI SDK로 이미지 업로드·조회·삭제를 수행하며, PostgreSQL의 `item.image_key`에는 객체 키만 보관합니다.
+
+이미지 교체 시 새 파일 업로드 이후 DB 참조를 변경하고, DB 커밋 성공 후 이전 파일을 정리합니다. OCI 오브젝트 삭제 실패는 로그에 남겨 수동 정리가 필요한 상태로 관리합니다. 상세 API는 [API 문서](api.md)를 확인하세요.
 
 ## Nginx Reverse Proxy
 

@@ -2,9 +2,12 @@
 
 Home-Socket은 GitHub Actions를 이용해 main 브랜치 push 시 자동 배포되도록 구성했습니다.
 
+
+**실행 조건:** `main`을 대상으로 한 Pull Request에서는 빌드만 실행하며, `main` Push에서만 JAR 아티팩트 업로드 및 운영 서버 배포가 실행됩니다. 현재 빌드는 `./gradlew clean bootJar -x test --no-daemon`을 사용하므로 **자동 테스트는 실행되지 않습니다**.
+
 ## CI/CD 흐름
 
-![Home-Socket CI/CD](images/home-socket-ci-cd.png)
+![Home-Socket CI/CD](images/home-socket-ci-cd.svg)
 
 ```text
 main push
@@ -14,7 +17,7 @@ main push
 → SSH/SCP로 OCI App Server에 업로드
 → 기존 JAR 백업
 → Docker Compose로 app 컨테이너 재생성
-→ Health check
+→ /v3/api-docs HTTP 응답 확인
 → 실패 시 이전 JAR로 rollback
 ```
 
@@ -57,9 +60,9 @@ docker compose -f docker-compose.prod.yml up -d --build --force-recreate app
 
 이 명령은 app 서비스만 대상으로 합니다. Redis와 Kafka 컨테이너는 재생성하지 않고 계속 실행 상태를 유지합니다.
 
-## Health Check
+## 배포 후 HTTP 응답 확인
 
-배포 후 `/v3/api-docs` 엔드포인트가 정상 응답하는지 확인합니다.
+배포 후 `/v3/api-docs` 엔드포인트의 HTTP 응답을 확인합니다. 이는 Actuator의 Health/Readiness 검사가 아닌 **API 문서 엔드포인트 응답 검사**입니다.
 
 ```bash
 curl --max-time 5 -f -s -o /dev/null http://127.0.0.1:8081/v3/api-docs
@@ -67,7 +70,7 @@ curl --max-time 5 -f -s -o /dev/null http://127.0.0.1:8081/v3/api-docs
 
 ## Rollback
 
-Health check가 실패하면 백업된 JAR로 되돌린 뒤 app 컨테이너를 다시 재생성합니다.
+HTTP 응답 확인에 실패하면 백업된 JAR로 되돌린 뒤 app 컨테이너를 다시 재생성합니다.
 
 ```bash
 cp "${JAR_NAME}.bak" "$JAR_NAME"

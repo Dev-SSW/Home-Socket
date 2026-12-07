@@ -20,6 +20,7 @@ http://localhost:8081/swagger-ui/index.html
 | `GET` | `/public/category/getChildrenCategory/{parentId}` | 하위 카테고리 조회 |
 | `GET` | `/public/item/getAllItem` | 전체 상품 페이지 조회 |
 | `GET` | `/public/item/getItem/{itemId}` | 상품 단건 조회 |
+| `GET` | `/public/item/{itemId}/image` | 상품 이미지 조회 (OCI Object Storage) |
 | `GET` | `/public/item/getItemsByCategory/{categoryId}` | 카테고리별 상품 페이지 조회 |
 | `POST` | `/public/mock-payments/confirm` | Mock 결제 승인 |
 
@@ -71,6 +72,8 @@ http://localhost:8081/swagger-ui/index.html
 | `PUT` | `/admin/category/updateCategory/{categoryId}` | 카테고리 수정 |
 | `DELETE` | `/admin/category/deleteCategory/{categoryId}` | 카테고리 삭제 |
 | `POST` | `/admin/category/{categoryId}/item/createItem/` | 상품 생성 |
+| `POST` | `/admin/item/{itemId}/image` | 상품 이미지 등록·교체 (multipart/form-data) |
+| `DELETE` | `/admin/item/{itemId}/image` | 상품 이미지 연결 해제 |
 | `PUT` | `/admin/item/updateItem/{itemId}` | 상품 수정 |
 | `DELETE` | `/admin/item/deleteItem/{itemId}` | 상품 삭제 |
 | `POST` | `/admin/coupon/createCoupon` | 쿠폰 생성 |
