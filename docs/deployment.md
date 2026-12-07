@@ -15,14 +15,24 @@ Client / Browser
 → PostgreSQL DB Server
 ```
 
-Redis, Kafka는 애플리케이션 서버 내부에서 Docker Compose 기반으로 함께 운영했습니다.
+Redis와 Kafka는 애플리케이션 서버에서 Spring Boot와 함께 Docker Compose로 운영하지만, **캐시 조회와 결제 알림은 서로 다른 흐름**입니다. Kafka가 Redis 또는 WebSocket에 직접 연결되는 구조는 아닙니다.
 
 ```text
-Spring Boot App
-↔ Redis Cache
-↔ Kafka Broker
-↔ WebSocket / STOMP Notification
+[상품·카테고리·리뷰 조회]
+Client → Nginx → Spring Boot ↔ Redis (조회 캐시)
+                              ↘ PostgreSQL (원본 데이터, 별도 DB 서버)
+
+[결제 완료 알림]
+Spring Boot (결제 트랜잭션 커밋)
+  → Kafka (order.paid 이벤트)
+  → Spring Boot Consumer (알림 저장)
+  → PostgreSQL (알림 데이터 저장)
+
+Spring Boot Consumer (알림 저장 커밋 후)
+  → WebSocket/STOMP → Nginx → Client (실시간 알림)
 ```
+
+상품 이미지 등록·조회는 Spring Boot에서 OCI SDK를 통해 Object Storage에 접근합니다.
 
 ## 서버 구성
 
