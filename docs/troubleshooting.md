@@ -384,16 +384,14 @@ PostgreSQL
 
 ## 14. Lock과 Unique 제약으로 동시성 문제 방지
 
-### 문제
+### 동시 요청에서 예방하려던 위험
 
-동시에 같은 기능이 실행되면 다음 문제가 발생할 수 있었습니다.
+동시 요청에 대한 정합성 보호 장치가 없으면 다음 문제가 발생할 수 있으므로 예방 목적으로 잠금과 제약을 적용했습니다. 실제 운영에서 아래 문제가 모두 발생했다는 의미는 아닙니다.
 
-- 주문이 중복 생성됨
-- 재고가 두 번 차감됨
-- 주문 취소 시 재고가 두 번 복구됨
-- 쿠폰이 중복 사용됨
-- 같은 장바구니에 같은 상품이 여러 줄로 추가됨
-- 리뷰 평점이 잘못 계산됨
+- 중복 주문 생성 위험
+- 재고 중복 차감·복구 위험
+- 발급 쿠폰 중복 사용 위험
+- 동일 장바구니 상품 중복 저장 위험
 
 ### 해결
 
@@ -533,7 +531,7 @@ Spring Boot app 컨테이너가 아직 완전히 기동되지 않은 상태에�
 
 ### 해결
 
-app 로그와 컨테이너 상태를 확인하고, CI/CD health check에 충분한 retry 시간을 추가했습니다.
+앱 로그와 컨테이너 상태를 확인하고, 배포 후 `/v3/api-docs` HTTP 응답 확인에 재시도 횟수를 추가했습니다. 이는 Actuator Readiness 검사가 아닙니다.
 
 ```bash
 docker compose -f docker-compose.prod.yml logs --tail=300 app
@@ -585,11 +583,11 @@ sudo chmod -R 775 kafka-data
 
 ---
 
-## 22. GitHub Actions secret 누락과 Health Check 시간 부족
+## 22. GitHub Actions Secret 누락과 배포 후 HTTP 응답 확인
 
 ### 문제
 
-GitHub Actions에서 SSH host 또는 private key 값이 비어 deploy 단계가 실패했습니다. 또한 서버 사양이 낮아 Spring Boot 기동 시간이 길어지면서 health check가 너무 빨리 실패했습니다.
+GitHub Actions에서 SSH host 또는 private key 값이 비어 배포 단계가 실패했습니다. 서버의 기동 시간이 길어 `/v3/api-docs` 응답을 확인하기 전에 검사가 종료되는 문제도 있었습니다.
 
 ### 해결
 
@@ -602,7 +600,7 @@ OCI_SSH_KEY
 APP_DIR
 ```
 
-그리고 health check를 단발성이 아니라 retry loop로 변경했습니다.
+이후 `/v3/api-docs`의 HTTP 응답을 반복 확인하도록 재시도 루프를 추가했습니다. (아래 로그 문구 `Health check success`는 실제 워크플로의 출력 문자열입니다.)
 
 ```bash
 for i in {1..60}; do
