@@ -82,18 +82,23 @@ Pull Request에서는 Java 21 기반 Gradle 빌드만 수행하고, `main`에 Pu
 
 </details>
 
-현재 GitHub Actions의 빌드 명령은 `bootJar -x test`이며, **자동 테스트 실행은 배포 조건에 포함되어 있지 않습니다.** [CI/CD 상세 문서](docs/ci-cd.md)
+배포 트리거, 빌드 설정과 복구 절차는 [CI/CD 상세 문서](docs/ci-cd.md)에 정리했습니다.
 
-## 트러블슈팅 및 남은 개선 과제
+## 문제 해결 경험
 
 | 사례 | 대응 및 현재 상태 |
 | --- | --- |
 | JWT 인증 중 중복 DB 조회 | 이미 조회한 사용자 정보를 재사용해 요청당 조회를 최대 3회에서 2회로 축소 |
 | Redis 직렬화 문제 | 페이지·리스트 조회 결과를 전용 응답 DTO로 감싸 캐싱 |
 | 인덱스 비교 환경 구성 | 동일 조건의 성능 비교를 위해 PostgreSQL과 Flyway 기반으로 전환 |
-| Kafka 발행 실패 가능성 | DB 커밋 후 발행 실패 시 자동 재처리 보장이 없어 Outbox 등 보완 필요 |
 
-신규 기능 확장보다는 **CI 테스트 실행, 동시성·캐시 정합성 검증, 이벤트 재처리와 복구 과정 검증**을 향후 개선 대상으로 두고 있습니다.
+추가적인 장애 대응과 검증 과정은 [트러블슈팅](docs/troubleshooting.md) 및 [CI/CD 상세 문서](docs/ci-cd.md)에서 확인할 수 있습니다.
+
+## Hi-Coding에서 확장한 설계
+
+Hi-Coding 팀 프로젝트의 쇼핑몰 개발과 AWS 운영 경험을 출발점으로 삼았습니다. Home-Socket에서는 **성능 비교 환경, 데이터 정합성 제어, Kafka 알림 처리, OCI 인프라**를 별도의 개인 프로젝트로 구축했습니다.
+
+[Hi-Coding과 Home-Socket의 구현 비교](docs/hi-coding-to-home-socket.md)
 
 ## 상세 문서
 
@@ -102,3 +107,4 @@ Pull Request에서는 Java 21 기반 Gradle 빌드만 수행하고, `main`에 Pu
 - [트러블슈팅](docs/troubleshooting.md)
 - [배포 인프라 및 운영](docs/deployment.md)
 - [CI/CD 파이프라인](docs/ci-cd.md)
+- [Hi-Coding에서 Home-Socket으로](docs/hi-coding-to-home-socket.md)
