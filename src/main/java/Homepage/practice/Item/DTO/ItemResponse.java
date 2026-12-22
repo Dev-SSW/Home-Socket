@@ -18,6 +18,7 @@ public class ItemResponse {
     private int stock;          // 상품 재고
     private int itemPrice;      // 상품 가격
     private float avgStar;      // 별점 평균
+    private String imageKey;
 
     public static ItemResponse fromEntity(Item item) {
         return ItemResponse.builder()
@@ -26,6 +27,7 @@ public class ItemResponse {
                 .stock(item.getStock())
                 .itemPrice(item.getItemPrice())
                 .avgStar(item.getAvgStar())
+                .imageKey(item.getImageKey())
                 .build();
     }
 }

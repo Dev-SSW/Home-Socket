@@ -25,7 +25,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     boolean existsByImageKey(String imageKey);
 
     /** 전체 아이템 조회 */
-    @Query("select new Homepage.practice.Item.DTO.ItemResponse(i.id, i.name, i.stock, i.itemPrice, i.avgStar) from Item i")
+    @Query("select new Homepage.practice.Item.DTO.ItemResponse(i.id, i.name, i.stock, i.itemPrice, i.avgStar, i.imageKey) from Item i")
     Page<ItemResponse> findAllItem(Pageable pageable);
 
     /** 카테고리별 아이템 조회 */
