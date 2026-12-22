@@ -39,6 +39,22 @@ public class ItemImageController {
         }
     }
 
+    // 기존 아이템 이미지 조회 방식 복구
+    @GetMapping("/public/item/{itemId}/image")
+    public void image(@PathVariable Long itemId, HttpServletResponse response) throws IOException {
+        try (ItemImageDownloadResponse image = itemImageService.download(itemId)) {
+            response.setContentType(image.getContentType());
+            response.setHeader("Cache-Control", "public, no-cache, max-age=0, must-revalidate");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+
+            if (image.getContentLength() != null) {
+                response.setContentLengthLong(image.getContentLength());
+            }
+
+            image.getInputStream().transferTo(response.getOutputStream());
+        }
+    }
+
     /** 최초 등록과 교체를 처리 */
     @PostMapping(value = "/admin/item/{itemId}/image", consumes = "multipart/form-data")
     public ResponseEntity<GlobalApiResponse<ItemImageResponse>> upload(
