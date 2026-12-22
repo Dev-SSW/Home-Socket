@@ -1,5 +1,5 @@
 import { request, storage, apiBase, clearTokens, refreshTokens } from "./api.js";
-import { getProductImage, installImageFallback } from "./product-images.js";
+import {getProductImage, getProductImageByKey, installImageFallback} from "./product-images.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -1340,7 +1340,7 @@ function productImage(id, name, lazy = true, imageKey) {
   const src = imageKey === undefined
       ? getProductImage(id)
       : getProductImageByKey(imageKey);
-  return `<img data-product-image data-product-id="${escapeHtml(id)}" src="${escapeHtml(getProductImage(id))}" alt="${escapeHtml(name || "상품 이미지")}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="600" height="600">`;
+  return `<img data-product-image data-product-id="${escapeHtml(id)}" src="${escapeHtml(src)}" alt="${escapeHtml(name || "상품 이미지")}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="600" height="600">`;
 }
 
 function productCard(item) {

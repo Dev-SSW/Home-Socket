@@ -21,6 +21,7 @@ public class ItemResponseCategory {
 
     private Long categoryId;
     private String categoryName;
+    private String imageKey;
 
     public static ItemResponseCategory fromEntity(Item item) {
         return ItemResponseCategory.builder()
@@ -31,6 +32,7 @@ public class ItemResponseCategory {
                 .avgStar(item.getAvgStar())
                 .categoryId(item.getCategory() != null ? item.getCategory().getId() : null)
                 .categoryName(item.getCategory() != null ? item.getCategory().getName() : null)
+                .imageKey(item.getImageKey())
                 .build();
     }
 }

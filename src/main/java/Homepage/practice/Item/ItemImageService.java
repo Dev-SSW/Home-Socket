@@ -19,6 +19,15 @@ public class ItemImageService {
     // DB 커밋 성공 후 외부 파일을 정리하기 위해 사용
     private final TransactionTemplate transactionTemplate;
 
+    public ItemImageDownloadResponse download(Long itemId) {
+        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ImageFailure(HttpStatus.NOT_FOUND, "상품이 없습니다."));
+
+        if (item.getImageKey() == null) {
+            throw new ImageFailure(HttpStatus.NOT_FOUND, "등록된 이미지가 없습니다.");
+        }
+        return ociImageStorageService.download(item.getImageKey());
+    }
+
     public ItemImageDownloadResponse download(String imageKey) {
         // 이미지 키를 직접 받아오기
         if (imageKey == null || !imageKey.matches("products/"
