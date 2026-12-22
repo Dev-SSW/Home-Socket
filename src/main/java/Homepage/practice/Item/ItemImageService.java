@@ -4,6 +4,7 @@ import Homepage.practice.Exception.ImageFailure;
 import Homepage.practice.Item.DTO.ItemImageDownloadResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -19,15 +20,29 @@ public class ItemImageService {
     private final TransactionTemplate transactionTemplate;
 
     public ItemImageDownloadResponse download(Long itemId) {
-        Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new ImageFailure(HttpStatus.NOT_FOUND, "상품이 없습니다."));
+        Item item = itemRepository.findById(itemId).orElseThrow(() -> new ImageFailure(HttpStatus.NOT_FOUND, "상품이 없습니다."));
+
         if (item.getImageKey() == null) {
             throw new ImageFailure(HttpStatus.NOT_FOUND, "등록된 이미지가 없습니다.");
         }
         return ociImageStorageService.download(item.getImageKey());
     }
 
+    public ItemImageDownloadResponse download(String imageKey) {
+        // 이미지 키를 직접 받아오기
+        if (imageKey == null || !imageKey.matches("products/"
+                        + "[0-9a-f]{8}-[0-9a-f]{4}-"
+                        + "[0-9a-f]{4}-[0-9a-f]{4}-"
+                        + "[0-9a-f]{12}\\.(jpg|png|webp)")) {
+            throw new ImageFailure(
+                    HttpStatus.BAD_REQUEST,
+                    "잘못된 이미지 키입니다.");
+        }
+        return ociImageStorageService.download(imageKey);
+    }
+
     /** 새 파일 업로드 → DB 키 변경 → 이전 파일 삭제 */
+    @CacheEvict(cacheNames = {"getItem", "getAllItem", "getItemsByCategory"}, allEntries = true)
     public void upload(Long itemId, MultipartFile file) {
         if (!itemRepository.existsById(itemId)) {
             throw new ImageFailure(HttpStatus.NOT_FOUND, "상품이 없습니다.");
@@ -57,6 +72,7 @@ public class ItemImageService {
     }
 
     /** 상품은 유지하고 DB 이미지 연결을 해제한 뒤 파일을 삭제한다. */
+    @CacheEvict(cacheNames = {"getItem", "getAllItem", "getItemsByCategory"}, allEntries = true)
     public void delete(Long itemId) {
         String previousImageKey = transactionTemplate.execute(status -> {
             Item item = itemRepository.findImageItemForUpdate(itemId)

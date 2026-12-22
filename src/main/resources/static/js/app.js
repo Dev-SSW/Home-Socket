@@ -1,5 +1,5 @@
 import { request, storage, apiBase, clearTokens, refreshTokens } from "./api.js";
-import { getProductImage, installImageFallback } from "./product-images.js";
+import {getProductImage, getProductImageByKey, installImageFallback} from "./product-images.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -1336,13 +1336,16 @@ const actions = {
   "disconnect-ws": disconnectWs,
 };
 
-function productImage(id, name, lazy = true) {
-  return `<img data-product-image data-product-id="${escapeHtml(id)}" src="${escapeHtml(getProductImage(id))}" alt="${escapeHtml(name || "상품 이미지")}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="600" height="600">`;
+function productImage(id, name, lazy = true, imageKey) {
+  const src = imageKey === undefined
+      ? getProductImage(id)
+      : getProductImageByKey(imageKey);
+  return `<img data-product-image data-product-id="${escapeHtml(id)}" src="${escapeHtml(src)}" alt="${escapeHtml(name || "상품 이미지")}" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" width="600" height="600">`;
 }
 
 function productCard(item) {
   const inStock = Number(item.stock) > 0;
-  return `<article class="item-card"><a class="product-link" href="#detail/${item.id}"><div class="product-visual">${productImage(item.id,item.name)}</div><div class="item-copy"><h3>${escapeHtml(item.name)}</h3><div class="price">${money(item.itemPrice)}</div><div class="meta-row"><span>★ ${Number(item.avgStar || 0).toFixed(1)}</span><span>${inStock ? `재고 ${escapeHtml(item.stock)}개` : "품절"}</span></div></div></a><div class="item-actions"><a class="secondary-button" href="#detail/${item.id}">상세 보기</a><button class="primary-button" type="button" data-action="add-cart" data-id="${item.id}" ${inStock ? "" : "disabled"}>담기</button></div></article>`;
+  return `<article class="item-card"><a class="product-link" href="#detail/${item.id}"><div class="product-visual">${productImage(item.id,item.name,true, item.imageKey ?? null)}</div><div class="item-copy"><h3>${escapeHtml(item.name)}</h3><div class="price">${money(item.itemPrice)}</div><div class="meta-row"><span>★ ${Number(item.avgStar || 0).toFixed(1)}</span><span>${inStock ? `재고 ${escapeHtml(item.stock)}개` : "품절"}</span></div></div></a><div class="item-actions"><a class="secondary-button" href="#detail/${item.id}">상세 보기</a><button class="primary-button" type="button" data-action="add-cart" data-id="${item.id}" ${inStock ? "" : "disabled"}>담기</button></div></article>`;
 }
 
 function emptyState(message, href, label) {

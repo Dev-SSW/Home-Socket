@@ -20,10 +20,10 @@ public class ItemImageController {
     private final ItemImageService itemImageService;
 
     /** 아이템 이미지 조회 */
-    @GetMapping("/public/item/{itemId}/image")
-    public void image(@PathVariable Long itemId, HttpServletResponse response) throws IOException {
+    @GetMapping("/public/item/image")
+    public void image(@RequestParam String imageKey, HttpServletResponse response) throws IOException {
         // OCI SDK가 제공한 입력 스트림을 사용하고, try 종료 시 DTO의 close()로 정리
-        try (ItemImageDownloadResponse image = itemImageService.download(itemId)) {
+        try (ItemImageDownloadResponse image = itemImageService.download(imageKey)) {
             response.setContentType(image.getContentType());
 
             // 응답 헤더 설정
@@ -35,6 +35,22 @@ public class ItemImageController {
             }
             // image.getInputStream(): OCI에서 이미지 데이터를 읽는 통로
             // response.getOutputStream(): 브라우저로 이미지 데이터를 보내는 통로
+            image.getInputStream().transferTo(response.getOutputStream());
+        }
+    }
+
+    // 기존 아이템 이미지 조회 방식 복구
+    @GetMapping("/public/item/{itemId}/image")
+    public void image(@PathVariable Long itemId, HttpServletResponse response) throws IOException {
+        try (ItemImageDownloadResponse image = itemImageService.download(itemId)) {
+            response.setContentType(image.getContentType());
+            response.setHeader("Cache-Control", "public, no-cache, max-age=0, must-revalidate");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+
+            if (image.getContentLength() != null) {
+                response.setContentLengthLong(image.getContentLength());
+            }
+
             image.getInputStream().transferTo(response.getOutputStream());
         }
     }

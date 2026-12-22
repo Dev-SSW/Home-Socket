@@ -25,17 +25,23 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     boolean existsByImageKey(String imageKey);
 
     /** 전체 아이템 조회 */
-    @Query("select new Homepage.practice.Item.DTO.ItemResponse(i.id, i.name, i.stock, i.itemPrice, i.avgStar) from Item i")
+    @Query("select new Homepage.practice.Item.DTO.ItemResponse(i.id, i.name, i.stock, i.itemPrice, i.avgStar, i.imageKey) from Item i")
     Page<ItemResponse> findAllItem(Pageable pageable);
 
     /** 카테고리별 아이템 조회 */
-    @Query("select new Homepage.practice.Item.DTO.ItemResponseCategory(i.id, i.name, i.stock, i.itemPrice, i.avgStar, c.id, c.name) " +
-            "from Item i join i.category c where c.id = :categoryId")
+    @Query("select new Homepage.practice.Item.DTO.ItemResponseCategory(" +
+            "i.id, i.name, i.stock, i.itemPrice, i.avgStar, " +
+            "c.id, c.name, i.imageKey) " +
+            "from Item i join i.category c " +
+            "where c.id = :categoryId")
     Page<ItemResponseCategory> findItemsByCategory(@Param("categoryId") Long categoryId, Pageable pageable);
 
     /** 카테고리와 하위 카테고리별 아이템 조회 */
-    @Query("select new Homepage.practice.Item.DTO.ItemResponseCategory(i.id, i.name, i.stock, i.itemPrice, i.avgStar, c.id, c.name) " +
-            "from Item i join i.category c where c.id in :categoryIds")
+    @Query("select new Homepage.practice.Item.DTO.ItemResponseCategory(" +
+            "i.id, i.name, i.stock, i.itemPrice, i.avgStar, " +
+            "c.id, c.name, i.imageKey) " +
+            "from Item i join i.category c " +
+            "where c.id in :categoryIds")
     Page<ItemResponseCategory> findItemsByCategoryIds(@Param("categoryIds") List<Long> categoryIds, Pageable pageable);
 
     /** 주문 시 재고 차감을 위한 상품 row lock */
